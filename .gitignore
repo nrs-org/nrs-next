@@ -1,9 +1,12 @@
 /target
 /.direnv
 /.dev-stack/
-/scripts/__pycache__/
+__pycache__/
 *.db
 *.db-journal
 *.db-wal
+*.db-shm
 result
 result-*
+/scratch/
+/backups/
