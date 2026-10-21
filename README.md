@@ -110,7 +110,7 @@ Overrides are environment variables. Launcher paths resolve from `nrs-next`;
 | `ANIME_STORE_DB` | Anime store's existing configuration, otherwise `$XDG_DATA_HOME/nrs-anime-store/anime.db` |
 | `NRS_MUSIC_STORE_DB` | `musiclib.db` in musiclib's data directory |
 | `MUSICLIB_CONFIG_DIR`, `MUSICLIB_CACHE_DIR`, `MUSICLIB_DATA_DIR` | Musiclib's platform directories; passed to musiclib unchanged |
-| `NRS_BUILD_PROFILE` | `release` (use `dev` for faster Rust builds) |
+| `NRS_BUILD_PROFILE` | `dev` (use `release` for optimized builds) |
 | `NRS_APP_PORT` | `3737` |
 | `NRS_ANIME_STORE_PORT` | `3738` |
 | `NRS_MUSIC_STORE_PORT` | `4600` |

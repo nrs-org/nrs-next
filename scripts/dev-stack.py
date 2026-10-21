@@ -92,7 +92,7 @@ def run(service):
     # Go does not load .env itself. Use the same parsing and inherited-env
     # precedence for every service, without evaluating credentials as shell code.
     load_dotenv(repo / ".env", override=False)
-    profile = os.environ.get("NRS_BUILD_PROFILE", "release")
+    profile = os.environ.get("NRS_BUILD_PROFILE", "dev")
     cargo = ["cargo", "run", "--locked", "--profile", profile]
 
     if service == "anime-store":

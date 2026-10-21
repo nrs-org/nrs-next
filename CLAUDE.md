@@ -47,7 +47,7 @@ and builds before launching the new executable.
 | --- | --- |
 | `crates/nrs-app/assets/` HTML, CSS, or JavaScript | Refresh the browser; no build or server restart |
 | NRS Rust crates, including scoring and persistence | `./dev restart nrs-app` |
-| Musiclib player HTML/CSS/JS (`../musiclib-rs/src/bin/server/frontend/index.html`) | `./dev restart musiclib`, then refresh the browser in the default `release` profile |
+| Musiclib player HTML/CSS/JS (`../musiclib-rs/src/bin/server/frontend/index.html`) | Refresh the browser in the default `dev` profile; `./dev restart musiclib` first in `release` |
 | Musiclib server or library Rust code | `./dev restart musiclib` |
 | Anime store Go code | `./dev restart anime-store` |
 | yt-dlp wrapper Rust code | `./dev restart ytdlp` |
@@ -58,12 +58,12 @@ HTML from the source tree on each request, so player asset edits in that
 profile only need a browser refresh. Verify the served `/player` page after
 restarting a release build; an unbuilt source fix is not yet live.
 
-The default Rust profile is `release`. For frequent Rust edits, start the
-supervisor with the `dev` profile for faster compilation:
+The default Rust profile is `dev`, for faster compilation. For optimized
+builds, start the supervisor with the `release` profile:
 
 ```sh
 ./dev down
-NRS_BUILD_PROFILE=dev ./dev up -D
+NRS_BUILD_PROFILE=release ./dev up -D
 ```
 
 The supervisor retains its startup environment. Set the profile when starting
