@@ -197,6 +197,24 @@ impl Store {
             .map_err(Into::into)
     }
 
+    /// `(impact, entry, dah_kind, dah_params)` for every impact built from
+    /// a DAH kind, under an entry it shows on: its target, or one member of
+    /// a shared impact.
+    pub fn dah_impacts(&self) -> Result<Vec<(String, String, String, Option<String>)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT i.id, \
+                    COALESCE((SELECT MIN(m.contributor) FROM impact_member m \
+                               WHERE m.impact = i.id), i.target), \
+                    i.dah_kind, i.dah_params \
+             FROM impact i WHERE i.dah_kind IS NOT NULL ORDER BY i.rowid",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?;
+        rows.collect::<std::result::Result<_, _>>()
+            .map_err(Into::into)
+    }
+
     /// `(entry, impact, dah_params)` for every `visual` impact, under
     /// each entry scoring sees it on (see `impact_kinds_by_entry`).
     pub fn visual_impacts(&self) -> Result<Vec<(String, String, Option<String>)>> {

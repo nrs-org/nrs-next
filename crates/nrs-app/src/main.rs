@@ -264,6 +264,7 @@ async fn main() {
             "/entries/{entry_id}/impacts/{impact_id}",
             put(api::impact_edit).delete(api::impact_delete),
         )
+        .route("/impacts/refresh-periods", post(api::impacts_refresh_periods))
         .route(
             "/entries/{entry_id}/impacts/{impact_id}/confirm",
             post(api::impact_confirm),

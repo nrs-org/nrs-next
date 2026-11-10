@@ -2504,14 +2504,8 @@ pub(super) async fn impact_edit(
     Json(mut fields): Json<HashMap<String, String>>,
 ) -> ApiResult<MutationResponse> {
     // The split of a shared impact has its own editor; this form only
-    // changes its values, computed unscaled (share 1).
+    // changes its values.
     fields.remove("shares");
-    let unscaled = {
-        let mut fields = fields.clone();
-        fields.insert("dah_factor".into(), "1".into());
-        prepare_impact(&entry_id, fields)?
-    };
-    let (kind, atoms, note, factor, fields) = prepare_impact(&entry_id, fields)?;
     let store = state.store.as_ref().ok_or_else(|| {
         api_error(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -2521,8 +2515,29 @@ pub(super) async fn impact_edit(
     let mut store = store
         .lock()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store lock poisoned"))?;
-    let id = ImpactId(impact_id.clone());
-    let existing = scoped_impact(&store, &entry_id, &impact_id)?;
+    save_impact_edit(&mut store, &entry_id, &impact_id, fields)?;
+    Ok(Json(MutationResponse {
+        ok: true,
+        id: Some(impact_id),
+    }))
+}
+
+/// Recomputes a DAH-built impact from its kind's form fields and saves it;
+/// a shared impact's values are computed unscaled (share 1).
+fn save_impact_edit(
+    store: &mut TrackedStore,
+    entry_id: &str,
+    impact_id: &str,
+    fields: HashMap<String, String>,
+) -> Result<(), (StatusCode, Json<ApiError>)> {
+    let unscaled = {
+        let mut fields = fields.clone();
+        fields.insert("dah_factor".into(), "1".into());
+        prepare_impact(entry_id, fields)?
+    };
+    let (kind, atoms, note, factor, fields) = prepare_impact(entry_id, fields)?;
+    let id = ImpactId(impact_id.to_string());
+    let existing = scoped_impact(store, entry_id, impact_id)?;
     if existing.dah_kind.is_none() {
         return Err(api_error(
             StatusCode::BAD_REQUEST,
@@ -2537,10 +2552,7 @@ pub(super) async fn impact_edit(
         store
             .set_impact_dah(&id, &kind, &dah_params_json(&fields), 1.0)
             .map_err(|error| store_error("save impact metadata", error))?;
-        return Ok(Json(MutationResponse {
-            ok: true,
-            id: Some(impact_id),
-        }));
+        return Ok(());
     }
     store
         .edit_impact(&id, &atoms, note.as_deref())
@@ -2548,11 +2560,79 @@ pub(super) async fn impact_edit(
     store
         .set_impact_dah(&id, &kind, &dah_params_json(&fields), factor)
         .map_err(|error| store_error("save impact metadata", error))?;
-    progress::impact_edited(&mut store, &entry_id, &impact_id)?;
-    Ok(Json(MutationResponse {
-        ok: true,
-        id: Some(impact_id),
-    }))
+    progress::impact_edited(store, entry_id, impact_id)
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct RefreshedPeriods {
+    /// Impacts saved again with today's dates.
+    refreshed: Vec<String>,
+    /// `today`-relative impacts that were already current.
+    current: usize,
+    /// Impacts that could not be refreshed, with the reason.
+    failed: Vec<String>,
+}
+
+/// Saves again, as their editor would, the meme, waifu, and PADS impacts
+/// whose period follows `today` but was resolved on an earlier day. Saving
+/// fixes the resolved dates and atoms, so a scheduler calls this daily.
+pub(super) async fn impacts_refresh_periods(
+    State(state): State<Arc<AppState>>,
+) -> ApiResult<RefreshedPeriods> {
+    let store = state.store.as_ref().ok_or_else(|| {
+        api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "impact writes require database mode",
+        )
+    })?;
+    let mut store = store
+        .lock()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store lock poisoned"))?;
+    let impacts = store
+        .dah_impacts()
+        .map_err(|error| store_error("list impacts", error))?;
+    let mut report = RefreshedPeriods {
+        refreshed: Vec::new(),
+        current: 0,
+        failed: Vec::new(),
+    };
+    for (impact_id, entry_id, kind, params) in impacts {
+        let Some(stored) = params
+            .and_then(|params| serde_json::from_str::<HashMap<String, String>>(&params).ok())
+        else {
+            continue;
+        };
+        if !stored.contains_key("period_from_expression")
+            && !stored.contains_key("period_to_expression")
+        {
+            continue;
+        }
+        let mut resolved = stored.clone();
+        if normalize_period_fields(&kind, &mut resolved).is_ok() && resolved == stored {
+            report.current += 1;
+            continue;
+        }
+        let result = scoped_impact(&store, &entry_id, &impact_id).and_then(|existing| {
+            let mut fields = stored;
+            fields.insert("kind".into(), kind);
+            match existing.note {
+                Some(note) => fields.insert("note".into(), note),
+                None => fields.remove("note"),
+            };
+            // A plain impact keeps its share; a shared one is saved unscaled.
+            if let Some(share) = existing.dah_factor.filter(|share| *share != 1.0) {
+                if existing.members.is_empty() {
+                    fields.entry("dah_factor".into()).or_insert(share.to_string());
+                }
+            }
+            save_impact_edit(&mut store, &entry_id, &impact_id, fields)
+        });
+        match result {
+            Ok(()) => report.refreshed.push(impact_id),
+            Err((_, Json(error))) => report.failed.push(format!("{impact_id}: {}", error.error)),
+        }
+    }
+    Ok(Json(report))
 }
 
 pub(super) async fn impact_delete(
@@ -3116,6 +3196,51 @@ mod tests {
         }
         // `a` is gone now.
         assert_eq!(merge(false).await.err().unwrap().0, StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn refresh_periods_resaves_stale_today_periods() {
+        let (state, a, _, _) = test_state();
+        let fields = HashMap::from([
+            ("kind".to_string(), "meme".to_string()),
+            ("strength".into(), "1".into()),
+            ("period_from".into(), "2026-01-01".into()),
+            ("period_to_expression".into(), "today".into()),
+        ]);
+        let id = impact_add(State(state.clone()), Path(a.clone()), Json(fields))
+            .await
+            .unwrap()
+            .0
+            .id
+            .unwrap();
+        let load = || {
+            let store = state.store.as_ref().unwrap().lock().unwrap();
+            let impact = scoped_impact(&store, &a, &id).unwrap();
+            let params: HashMap<String, String> =
+                serde_json::from_str(impact.dah_params.as_deref().unwrap()).unwrap();
+            (impact.atoms, params)
+        };
+        let (atoms, params) = load();
+        // As if it was saved on an earlier day.
+        {
+            let mut store = state.store.as_ref().unwrap().lock().unwrap();
+            let mut stale = params.clone();
+            stale.insert("period_to".into(), "2026-02-01".into());
+            stale.insert("days".into(), "31".into());
+            store.edit_impact(&ImpactId(id.clone()), &[], None).unwrap();
+            store
+                .set_impact_dah(&ImpactId(id.clone()), "meme", &dah_params_json(&stale), 1.0)
+                .unwrap();
+        }
+
+        let report = impacts_refresh_periods(State(state.clone())).await.unwrap().0;
+        assert_eq!(report.refreshed, vec![id.clone()]);
+        assert!(report.failed.is_empty());
+        assert_eq!(load(), (atoms, params));
+
+        let again = impacts_refresh_periods(State(state.clone())).await.unwrap().0;
+        assert!(again.refreshed.is_empty());
+        assert_eq!(again.current, 1);
     }
 
     #[tokio::test]

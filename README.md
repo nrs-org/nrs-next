@@ -83,6 +83,7 @@ stack is up. Its schedules are cron expressions in local time:
 | Job | Default | Does |
 | --- | --- | --- |
 | `mb-replication` | `10 * * * *` | `replication.sh` in the MusicBrainz mirror container (`NRS_MB_CONTAINER`, default `musicbrainz-docker-musicbrainz-1`) |
+| `impact-periods` | `5 * * * *` | `POST /api/v1/impacts/refresh-periods` on nrs-app: saves meme, waifu, and PADS impacts whose period runs to `today` again once the (UTC) date has moved on |
 | `musiclib-update` | `0 6 * * *` | `POST /api/update` on musiclib, waiting for the job: syncs musiclib's URL mirror, then the player's update roots |
 | `list-sync` | `30 7 * * *` | `POST /api/v1/lists/sync?wait=true` on nrs-app: full MAL/AniList sync |
 

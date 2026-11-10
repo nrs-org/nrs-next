@@ -17,7 +17,7 @@ instead of starting separate unmanaged copies of the servers:
 ./dev down                # stop the managed stack
 ./dev check               # validate configuration without starting services
 ./dev cron status         # scheduled jobs (nrs-cron): last and next runs
-./dev cron run JOB        # run mb-replication, musiclib-update, or list-sync now
+./dev cron run JOB        # run one job (see `./dev cron status`) now
 ./dev version             # process-compose version
 ```
 
@@ -40,9 +40,10 @@ helpers. Open `http://127.0.0.1:3737/` for the UI. Logs and the supervisor's
 Unix socket live in the ignored `.dev-stack/` directory.
 
 `nrs-cron` starts after the app and runs the scheduled jobs in
-`scripts/nrs-cron.py`: MusicBrainz replication, the musiclib update, and the
-list sync (README.md lists schedules and overrides). It is the only scheduler
-for them; do not add OS cron entries or systemd timers.
+`scripts/nrs-cron.py`: MusicBrainz replication, `today`-relative impact
+periods, the musiclib update, and the list sync (README.md lists schedules
+and overrides). It is the only scheduler for them; do not add OS cron entries
+or systemd timers.
 
 ## Edit, build, and refresh
 

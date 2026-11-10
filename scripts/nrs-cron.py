@@ -133,8 +133,25 @@ def list_sync(job):
         raise RuntimeError("list sync reported failures")
 
 
+def impact_periods(job):
+    # A meme, waifu, or PADS period that runs to `today` is resolved when the
+    # impact is saved; nrs-app saves the stale ones again. Its `today` is the
+    # UTC date, so this runs hourly and does nothing until the date changes.
+    status, body = http("POST", f"{APP}/api/v1/impacts/refresh-periods", timeout=600)
+    if status != 200:
+        raise RuntimeError(f"POST /api/v1/impacts/refresh-periods: HTTP {status}: {body}")
+    if not body["refreshed"] and not body["failed"]:
+        raise Skipped(f"{body['current']} today-relative impact(s) already current")
+    log(job, f"refreshed {len(body['refreshed'])}: {', '.join(body['refreshed'])}")
+    for failure in body["failed"]:
+        log(job, failure)
+    if body["failed"]:
+        raise RuntimeError(f"{len(body['failed'])} impact(s) failed")
+
+
 JOBS = {
     "mb-replication": ("10 * * * *", mb_replication),
+    "impact-periods": ("5 * * * *", impact_periods),
     "musiclib-update": ("0 6 * * *", musiclib_update),
     "list-sync": ("30 7 * * *", list_sync),
 }
