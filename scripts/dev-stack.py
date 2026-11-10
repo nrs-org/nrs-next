@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -22,6 +23,8 @@ ANIME = path_setting("NRS_ANIME_STORE_DIR", ROOT / "../nrs-anime-store-go")
 MUSIC = path_setting("NRS_MUSICLIB_DIR", ROOT / "../musiclib-rs")
 STATE = path_setting("NRS_STACK_STATE_DIR", ROOT / ".dev-stack")
 DB = path_setting("NRS_DB_PATH", ROOT / "nrs-strip.db")
+# Copies of the last Rust builds, on the main drive with the other state.
+BIN = STATE / "bin"
 PORTS = {
     "nrs-app": os.environ.get("NRS_APP_PORT", "3737"),
     "anime-store": os.environ.get("NRS_ANIME_STORE_PORT", "3738"),
@@ -62,6 +65,68 @@ def preflight():
     print(f"Starting NRS at http://127.0.0.1:{PORTS['nrs-app']} (database: {DB})", flush=True)
 
 
+def cargo_env(repo):
+    """Return the environment for Cargo builds in repo, or None to skip them.
+
+    ~/.config/direnv/lib/cargo-target-ssd.sh keeps Cargo output on an external
+    SSD under $CARGO_SSD_TARGETS, mirroring each checkout's path. Resolve that
+    directory here for each checkout and launch: direct cargo use in a checkout
+    and the stack then share one cache, and a restart builds again after the
+    drive returns. While the target directory is unavailable, services run
+    their saved builds instead of rebuilding in the checkout's target/.
+    """
+    env = dict(os.environ)
+    ssd = env.get("CARGO_SSD_TARGETS")
+    if ssd:
+        env["CARGO_TARGET_DIR"] = ssd + str(repo.resolve())
+    if target := env.get("CARGO_TARGET_DIR"):
+        try:
+            Path(target).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return None
+    return env
+
+
+def cargo_binary(repo, profile, binary, build):
+    """Build binary with the build command and return the path of its saved copy.
+
+    Services run the copy, so a running stack does not keep the external drive
+    busy, and later starts can reuse it while the drive is missing.
+    """
+    saved = BIN / profile / binary
+    env = cargo_env(repo)
+    if env is None:
+        if not saved.is_file():
+            sys.exit(f"Cargo target directory unavailable (external drive missing?) "
+                     f"and no saved {profile} build of {binary} in {saved.parent}.")
+        print(f"Cargo target directory unavailable (external drive missing?); running the "
+              f"saved {profile} build of {binary}. Source changes since that build are "
+              f"not included.", file=sys.stderr, flush=True)
+        return str(saved)
+    result = subprocess.run(build + ["--message-format=json-render-diagnostics"],
+                            env=env, stdout=subprocess.PIPE, text=True, check=True)
+    # Skip anything other than Cargo's JSON messages on stdout.
+    for line in result.stdout.splitlines():
+        if line.startswith("{"):
+            message = json.loads(line)
+            if (message.get("reason") == "compiler-artifact"
+                    and message["target"]["name"] == binary
+                    and message.get("executable")):
+                built = os.stat(message["executable"])
+                try:
+                    old = saved.stat()
+                    unchanged = (old.st_size, old.st_mtime_ns) == (built.st_size, built.st_mtime_ns)
+                except FileNotFoundError:
+                    unchanged = False
+                if not unchanged:
+                    saved.parent.mkdir(parents=True, exist_ok=True)
+                    partial = saved.with_name(saved.name + ".partial")
+                    shutil.copy2(message["executable"], partial)
+                    os.replace(partial, saved)
+                return str(saved)
+    sys.exit(f"Cargo did not report an executable for {binary}")
+
+
 def music_binary(profile, binary):
     """Build a musiclib binary in musiclib's dev environment; return its path.
 
@@ -70,20 +135,9 @@ def music_binary(profile, binary):
     direct work in that checkout, so both reuse one target/ cache. Both
     binaries use the same features so they share one library build.
     """
-    build = subprocess.run(
-        ["nix", "develop", f"{MUSIC}#build", "-c", "cargo", "build", "--locked",
-         "--profile", profile, "--features", "ffi-system", "--bin", binary,
-         "--message-format=json-render-diagnostics"],
-        stdout=subprocess.PIPE, text=True, check=True)
-    # Skip anything other than Cargo's JSON messages on stdout.
-    for line in build.stdout.splitlines():
-        if line.startswith("{"):
-            message = json.loads(line)
-            if (message.get("reason") == "compiler-artifact"
-                    and message["target"]["name"] == binary
-                    and message.get("executable")):
-                return message["executable"]
-    sys.exit(f"Cargo did not report an executable for {binary}")
+    return cargo_binary(MUSIC, profile, binary, [
+        "nix", "develop", f"{MUSIC}#build", "-c", "cargo", "build", "--locked",
+        "--profile", profile, "--features", "ffi-system", "--bin", binary])
 
 
 def run(service):
@@ -93,7 +147,6 @@ def run(service):
     # precedence for every service, without evaluating credentials as shell code.
     load_dotenv(repo / ".env", override=False)
     profile = os.environ.get("NRS_BUILD_PROFILE", "dev")
-    cargo = ["cargo", "run", "--locked", "--profile", profile]
 
     if service == "anime-store":
         os.environ["ANIME_STORE_BIND"] = f"127.0.0.1:{PORTS[service]}"
@@ -123,7 +176,10 @@ def run(service):
     elif service == "nrs-app":
         os.environ["NRS_ANIME_STORE_URL"] = f"http://127.0.0.1:{PORTS['anime-store']}"
         os.environ["NRS_MUSIC_STORE_URL"] = f"http://127.0.0.1:{PORTS['musiclib']}"
-        command = cargo + ["-p", "nrs-app", "--", str(DB), PORTS[service]]
+        binary = cargo_binary(ROOT, profile, "nrs-app", [
+            "cargo", "build", "--locked", "--profile", profile, "-p", "nrs-app",
+            "--bin", "nrs-app"])
+        command = [binary, str(DB), PORTS[service]]
     else:
         sys.exit(f"Unknown service: {service}")
     os.execvp(command[0], command)

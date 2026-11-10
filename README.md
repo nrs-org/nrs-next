@@ -49,6 +49,11 @@ subsequent starts reuse Cargo and Go caches. Services rebuild when restarted.
 Musiclib's binaries build in its own `devShells.build` environment (its
 development shell without the git hook installer), so the stack and direct
 `cargo` use in that checkout share one target cache.
+Services run copies of their Rust executables saved in `.dev-stack/bin/`. When
+`CARGO_SSD_TARGETS` (exported by a direnv hook) names an external drive, each
+checkout builds in `$CARGO_SSD_TARGETS<checkout path>`. While that drive, or a
+set `CARGO_TARGET_DIR`, is unavailable, services skip Cargo and run their saved
+builds instead of rebuilding in `target/` on the main drive.
 NRS frontend asset edits only require a browser refresh. Musiclib's player
 HTML is embedded in release builds, so run `./dev restart musiclib` and then
 refresh after editing it; musiclib's `dev` builds read the HTML on each request.

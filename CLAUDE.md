@@ -71,6 +71,13 @@ the stack; setting it only on a later `./dev restart` client invocation does
 not change the running supervisor's environment. Switching profiles may need
 an initial build into the separate Cargo profile cache.
 
+Cargo output lives on an external SSD (`$CARGO_SSD_TARGETS`, exported by
+`~/.config/direnv/lib/cargo-target-ssd.sh`). Services run copies of their
+Rust executables from `.dev-stack/bin/<profile>/`. While the drive is
+unmounted, starts and restarts skip Cargo and run those saved builds, so
+source changes are not live until the drive is back and the service restarts.
+Do not unset `CARGO_TARGET_DIR` to build in `target/` on the main drive.
+
 Process-compose is pinned to 1.122.0 and supports file watching. Automatic
 rebuilds on save are not configured in `process-compose.yaml`; use the manual
 restart workflow above. Changes to Nix dependencies or the launch environment
