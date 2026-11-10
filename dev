@@ -14,6 +14,7 @@ Usage: ./dev [command]
   restart SERVICE         Rebuild and restart a service
   down                    Stop the managed stack
   check                   Validate the process-compose configuration
+  cron status|run JOB     Show scheduled jobs, or run one now
 
 Other arguments are passed to process-compose. Nix supplies all tools.
 Set NRS_DB_PATH to choose another existing NRS database (default: nrs-strip.db).
@@ -45,6 +46,7 @@ export TMPDIR="$NRS_STACK_STATE_DIR/tmp"
 mkdir -p -- "$TMPDIR"
 
 if [[ $# == 0 ]]; then set -- up; fi
+if [[ "$1" == cron ]]; then shift; exec python3 scripts/nrs-cron.py "${@:-status}"; fi
 case "$1" in
   status) shift; set -- process list --output wide "$@" ;;
   logs) shift; set -- process logs "$@" ;;

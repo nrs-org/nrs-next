@@ -71,7 +71,28 @@ profile for faster compilation.
 ./dev restart musiclib   # rebuild and restart one service
 ./dev down               # stop the managed services in reverse dependency order
 ./dev check              # validate configuration without starting services
+./dev cron status        # scheduled jobs: last and next runs
+./dev cron run list-sync # run one scheduled job now
 ```
+
+### Scheduled jobs
+
+The `nrs-cron` service (`scripts/nrs-cron.py`) runs these jobs while the
+stack is up. Its schedules are cron expressions in local time:
+
+| Job | Default | Does |
+| --- | --- | --- |
+| `mb-replication` | `10 * * * *` | `replication.sh` in the MusicBrainz mirror container (`NRS_MB_CONTAINER`, default `musicbrainz-docker-musicbrainz-1`) |
+| `musiclib-update` | `0 6 * * *` | `POST /api/update` on musiclib, waiting for the job: syncs musiclib's URL mirror, then the player's update roots |
+| `list-sync` | `30 7 * * *` | `POST /api/v1/lists/sync?wait=true` on nrs-app: full MAL/AniList sync |
+
+Set `NRS_CRON_<JOB>` when starting the stack to change a schedule, for
+example `NRS_CRON_LIST_SYNC="0 */6 * * *"`, or to `off`. A run missed while
+the stack was down or the machine slept happens once when the scheduler is
+next running; a newly added job waits for its first scheduled time. Job
+output goes to `./dev logs nrs-cron`, and run state to `.dev-stack/cron/`.
+The MusicBrainz checkout's own `replication-cron` compose file stays disabled,
+so replication runs only from here.
 
 The launcher defaults to the existing `nrs-strip.db`, the anime store's
 `~/.local/share/nrs-anime-store/anime.db`, and musiclib's normal platform

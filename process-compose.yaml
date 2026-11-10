@@ -104,3 +104,17 @@ processes:
       period_seconds: 2
       timeout_seconds: 2
       failure_threshold: 900
+
+  nrs-cron:
+    description: Scheduled jobs (MusicBrainz replication, musiclib update, list sync)
+    working_dir: ${NRS_STACK_ROOT}
+    command: exec python3 -u scripts/nrs-cron.py
+    log_location: ${NRS_STACK_STATE_DIR}/nrs-cron.log
+    # The HTTP jobs need both servers; nrs-app waits for musiclib.
+    depends_on:
+      nrs-app:
+        condition: process_healthy
+    availability:
+      restart: on_failure
+      backoff_seconds: 3
+      max_restarts: 3
