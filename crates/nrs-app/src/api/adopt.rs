@@ -41,7 +41,7 @@ impl StoreName {
         }
     }
 
-    fn client(self, state: &AppState) -> HttpEntryStore {
+    pub(super) fn client(self, state: &AppState) -> HttpEntryStore {
         match self {
             Self::Anime => state.anime_store.clone(),
             Self::Music => state.music_store.clone(),
@@ -50,7 +50,7 @@ impl StoreName {
 
     /// The store an entry URL belongs to: anime-store URLs to the anime
     /// store, every other URL to musiclib (as `entry_ingest` routes them).
-    fn of_url(url: &str) -> Self {
+    pub(super) fn of_url(url: &str) -> Self {
         match nrs_import::canonical_anime_url(url) {
             Some(_) => Self::Anime,
             None => Self::Music,
@@ -159,7 +159,7 @@ fn summary_of(meta: EntryMeta) -> EntrySummary {
 }
 
 /// Runs a blocking store call off the async runtime.
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     action: &'static str,
     call: impl FnOnce() -> nrs_entry_store::Result<T> + Send + 'static,
 ) -> Result<T, ApiErr> {

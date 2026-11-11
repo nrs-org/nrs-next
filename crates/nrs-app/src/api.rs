@@ -2,6 +2,7 @@
 
 mod adopt;
 mod media;
+mod names;
 mod lists;
 mod progress;
 
@@ -9,6 +10,7 @@ pub(crate) use adopt::{
     entry_adopt, entry_related, entry_related_add, store_discover, stores_search,
 };
 pub(crate) use media::{entry_media, visual_grades};
+pub(crate) use names::{entry_names, entry_title_refresh, entry_title_set};
 pub(crate) use lists::{
     anilist_token, lists_disconnect, lists_plan, lists_push, lists_status, lists_sync_start,
     lists_sync_state, mal_callback, mal_connect,
@@ -1759,6 +1761,8 @@ pub(super) struct EntryResponse {
     /// The kind with no stored one, and whether one is stored.
     inferred_kind: &'static str,
     kind_stored: bool,
+    /// Whether the title was set in the app (see `names`).
+    title_renamed: bool,
     impacts: Vec<Impact>,
     relations: Vec<Relation>,
     checks: EntryChecks,
@@ -1862,6 +1866,9 @@ pub(super) async fn entry_detail(
         })?;
     let hints = kind_hints(&state, &store)?;
     let facts = entry_facts(&store)?.remove(&entry_id).unwrap_or_default();
+    let title_renamed = store
+        .entry_title_renamed(&entry.id)
+        .map_err(|error| store_error("load entry title", error))?;
     drop(store);
 
     let lookup: HashMap<&str, &Entry> = entries
@@ -1902,6 +1909,7 @@ pub(super) async fn entry_detail(
         entry: EntrySummary::new(entry, &hints),
         inferred_kind: inferred_kind(&entry.id.0, &entry.store, &hints),
         kind_stored: hints.stored.contains_key(&entry.id.0),
+        title_renamed,
         impacts: impacts
             .iter()
             .map(|impact| impact_response(impact, &lookup, &hints))

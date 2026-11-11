@@ -320,9 +320,16 @@ CREATE TABLE IF NOT EXISTS waiver (
 );
 "#;
 
+const SCHEMA_V15: &str = r#"
+-- Whether `title_cache` was set in the app rather than taken from the
+-- type store (see `Store::set_entry_title`): refreshing a renamed
+-- entry's title from its store keeps the rename.
+ALTER TABLE entry ADD COLUMN title_renamed INTEGER NOT NULL DEFAULT 0;
+"#;
+
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
-    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V12_BACKFILL, SCHEMA_V14,
+    SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V12_BACKFILL, SCHEMA_V14, SCHEMA_V15,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<()> {

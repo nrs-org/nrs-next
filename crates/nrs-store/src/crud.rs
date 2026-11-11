@@ -261,6 +261,79 @@ impl Store {
         Ok(())
     }
 
+    /// Whether `id`'s title was set in the app (`set_entry_title`)
+    /// rather than taken from its type store.
+    pub fn entry_title_renamed(&self, id: &EntryId) -> Result<bool> {
+        self.conn
+            .query_row(
+                "SELECT title_renamed FROM entry WHERE id = ?1",
+                params![id.0],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| StoreError::Invalid(format!("no entry {}", id.0)))
+    }
+
+    /// Renames `id`. The title stays through `refresh_entry_title` until
+    /// a reset.
+    pub fn set_entry_title(&mut self, id: &EntryId, title: &str) -> Result<()> {
+        self.write_entry_title(id, title, true)
+    }
+
+    /// Takes `store_title`, the type store's current title, unless `id`
+    /// was renamed in the app and `reset` is unset; `false` means the
+    /// rename was kept.
+    pub fn refresh_entry_title(
+        &mut self,
+        id: &EntryId,
+        store_title: &str,
+        reset: bool,
+    ) -> Result<bool> {
+        if !reset && self.entry_title_renamed(id)? {
+            return Ok(false);
+        }
+        self.write_entry_title(id, store_title, false)?;
+        Ok(true)
+    }
+
+    fn write_entry_title(&mut self, id: &EntryId, title: &str, renamed: bool) -> Result<()> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(StoreError::Invalid("entry title is empty".into()));
+        }
+        let tx = self.conn.transaction()?;
+        let before: Option<(Option<String>, bool)> = tx
+            .query_row(
+                "SELECT title_cache, title_renamed FROM entry WHERE id = ?1",
+                params![id.0],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((before_title, before_renamed)) = before else {
+            return Err(StoreError::Invalid(format!("no entry {}", id.0)));
+        };
+        if before_title.as_deref() == Some(title) && before_renamed == renamed {
+            return Ok(());
+        }
+        tx.execute(
+            "UPDATE entry SET title_cache = ?2, title_renamed = ?3 WHERE id = ?1",
+            params![id.0, title, renamed],
+        )?;
+        append_event(
+            &tx,
+            EventKind::EntryEdit,
+            Some(&id.0),
+            Some(
+                &serde_json::json!({ "title_cache": before_title, "title_renamed": before_renamed })
+                    .to_string(),
+            ),
+            Some(&serde_json::json!({ "title_cache": title, "title_renamed": renamed }).to_string()),
+            None,
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn add_impact(
         &mut self,
         target: &EntryId,
@@ -730,6 +803,69 @@ mod tests {
         assert!(store
             .set_entry_kind(&EntryId("missing".into()), Some("track"))
             .is_err());
+    }
+
+    fn read_title(store: &Store, id: &EntryId) -> String {
+        store
+            .conn
+            .query_row(
+                "SELECT title_cache FROM entry WHERE id = ?1",
+                params![id.0],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn set_entry_title_stores_logs_and_rejects_blank() {
+        let mut store = Store::open_in_memory().unwrap();
+        let id = store
+            .add_entry("url", "https://youtu.be/x", Some("Old"))
+            .unwrap();
+        assert!(!store.entry_title_renamed(&id).unwrap());
+
+        store.set_entry_title(&id, "  New  ").unwrap();
+        assert_eq!(read_title(&store, &id), "New");
+        assert!(store.entry_title_renamed(&id).unwrap());
+        let (before, after): (String, String) = store
+            .conn
+            .query_row(
+                "SELECT before, after FROM event WHERE kind = 'entry.edit' AND target = ?1",
+                params![id.0],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (before.as_str(), after.as_str()),
+            (
+                r#"{"title_cache":"Old","title_renamed":false}"#,
+                r#"{"title_cache":"New","title_renamed":true}"#
+            )
+        );
+
+        assert!(store.set_entry_title(&id, "   ").is_err());
+        assert!(store
+            .set_entry_title(&EntryId("missing".into()), "X")
+            .is_err());
+    }
+
+    #[test]
+    fn refresh_entry_title_keeps_renames_until_reset() {
+        let mut store = Store::open_in_memory().unwrap();
+        let id = store
+            .add_entry("url", "https://youtu.be/x", Some("Old"))
+            .unwrap();
+
+        assert!(store.refresh_entry_title(&id, "Store", false).unwrap());
+        assert_eq!(read_title(&store, &id), "Store");
+
+        store.set_entry_title(&id, "Mine").unwrap();
+        assert!(!store.refresh_entry_title(&id, "Store 2", false).unwrap());
+        assert_eq!(read_title(&store, &id), "Mine");
+
+        assert!(store.refresh_entry_title(&id, "Store 2", true).unwrap());
+        assert_eq!(read_title(&store, &id), "Store 2");
+        assert!(!store.entry_title_renamed(&id).unwrap());
     }
 
     fn read_note(store: &Store, id: &ImpactId) -> Option<String> {

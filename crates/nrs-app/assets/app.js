@@ -219,6 +219,8 @@ document.addEventListener("click", (event) => {
       if (relation) openRelationEditor(relation, action);
     }
     if (name === "delete-relation") deleteRelation(action.dataset.id);
+    if (name === "rename-entry") openRenameEditor(action);
+    if (name === "refresh-title") refreshTitle(action);
     if (name === "merge-entry") openMergeEditor(action);
     if (name === "close-editor") closeEditor(action);
     return;
@@ -3149,6 +3151,85 @@ function mergeSummary(plan) {
 
 // Merges this entry into another: everything on it moves over as is
 // (impacts are not deduplicated), and this entry goes away.
+// The entry's title, typed or picked from the names its store knows.
+// Saving the store's own title is a reset: refreshes follow the store again.
+function openRenameEditor(action) {
+  if (!currentEntryData) return;
+  const entry = currentEntryData.entry;
+  const titlePath = `/api/v1/entries/${encodeURIComponent(entry.id)}/title`;
+  let storeTitle = null;
+  const body = `
+  <div class="form-grid">
+    ${field("title", `<input name="title" type="text" value="${escapeHtml(entry.title)}" required autocomplete="off">`)}
+  </div>
+  <div class="kind-chips rename-aliases" aria-label="names the store knows"><span class="form-note">Loading store names…</span></div>
+  ${currentEntryData.title_renamed ? `<button class="button" type="button" data-reset-title>reset to store name</button>` : ""}`;
+  const resetTitle = async () => {
+    await sendJson(`${titlePath}/refresh`, "POST", { reset: true });
+    await renderEntry(entry.id, { quiet: true });
+    showToast("Title reset to the store's");
+  };
+  const editor = showEditor(action.closest(".header-actions") || action, "Rename entry", body, async (payload) => {
+    if (storeTitle !== null && payload.title.trim() === storeTitle) return resetTitle();
+    await sendJson(titlePath, "PUT", { title: payload.title });
+    await renderEntry(entry.id, { quiet: true });
+    showToast("Entry renamed");
+  });
+  const input = editor?.querySelector('input[name="title"]');
+  const aliases = editor?.querySelector(".rename-aliases");
+  if (!(input instanceof HTMLInputElement) || !(aliases instanceof HTMLElement)) return;
+  input.focus();
+  input.select();
+  const markChosen = () => aliases.querySelectorAll(".kind-chip").forEach((chip) => {
+    chip.dataset.state = chip.textContent === input.value.trim() ? "include" : "";
+  });
+  input.addEventListener("input", markChosen);
+  editor.querySelector("[data-reset-title]")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await resetTitle();
+      editor.remove();
+    } catch (reason) {
+      const error = editor.querySelector(".form-error");
+      if (error instanceof HTMLElement) {
+        error.hidden = false;
+        error.textContent = reason?.message || String(reason);
+      }
+      button.disabled = false;
+    }
+  });
+  sendJson(`/api/v1/entries/${encodeURIComponent(entry.id)}/names`, "GET").then((names) => {
+    storeTitle = names.store_title;
+    aliases.innerHTML = names.aliases.length
+      ? names.aliases.map((name) => `<button class="kind-chip" type="button" title="use this name">${escapeHtml(name)}</button>`).join("")
+      : `<span class="form-note">${escapeHtml(names.store_error || "The store has no names for this entry.")}</span>`;
+    aliases.querySelectorAll(".kind-chip").forEach((chip) => chip.addEventListener("click", () => {
+      input.value = chip.textContent;
+      markChosen();
+      input.focus();
+    }));
+    markChosen();
+  }).catch((reason) => {
+    aliases.innerHTML = `<span class="form-note">${escapeHtml(reason?.message || String(reason))}</span>`;
+  });
+}
+
+// Takes the store's current title, unless the entry was renamed in NRS.
+async function refreshTitle(action) {
+  if (!currentEntryData) return;
+  const { id, title: before } = currentEntryData.entry;
+  action.disabled = true;
+  try {
+    const names = await sendJson(`/api/v1/entries/${encodeURIComponent(id)}/title/refresh`, "POST", {});
+    await renderEntry(id, { quiet: true });
+    showToast(names.renamed ? `Kept the rename; the store calls it "${names.store_title}"` : names.title === before ? "Title already matches the store" : "Title updated from the store");
+  } catch (reason) {
+    showToast(reason?.message || String(reason), "error");
+    action.disabled = false;
+  }
+}
+
 function openMergeEditor(action) {
   if (!currentEntryData) return;
   const entry = currentEntryData.entry;
@@ -3295,9 +3376,9 @@ async function renderEntry(id, { quiet = false, keepEditorFor = null } = {}) {
     app.innerHTML = `
       <a class="back-link" href="/entries" data-link>← all entries</a>
       <header class="entry-header">
-        <h1>${escapeHtml(data.entry.title)}</h1>
+        <h1>${escapeHtml(data.entry.title)}${data.title_renamed ? ` <span class="rename-mark" title="renamed in NRS; refreshing from the store keeps this title">renamed</span>` : ""}</h1>
         <p class="muted mono">${kindSelect(data)} ${escapeHtml(data.entry.store)}:${escapeHtml(data.entry.store_id)}</p>
-        <div class="header-actions"><button class="button" type="button" data-action="merge-entry">merge into…</button></div>
+        <div class="header-actions"><button class="button" type="button" data-action="rename-entry">rename…</button><button class="button" type="button" data-action="refresh-title">refresh title</button><button class="button" type="button" data-action="merge-entry">merge into…</button></div>
       </header>
       <section class="page-section progress-panel" data-progress>
         <h2>Progress</h2>

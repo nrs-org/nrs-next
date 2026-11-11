@@ -348,6 +348,16 @@ h2 { font-size: 1.25rem; margin-bottom: .25rem; }
 .back-link { display: inline-block; color: var(--bone-500); margin-bottom: 1.75rem; font-size: .8rem; }
 .back-link:hover { color: var(--brass); }
 .entry-header { margin-bottom: 2.35rem; }
+.rename-mark {
+  border: 1px solid var(--ink-600);
+  border-radius: .25rem;
+  padding: .05rem .4rem;
+  color: var(--bone-500);
+  font: .62rem Archivo, sans-serif;
+  letter-spacing: .02em;
+  vertical-align: .45em;
+}
+.rename-aliases { margin: .9rem 0 .4rem; }
 .header-actions { display: flex; gap: .7rem; margin-top: 1rem; }
 .button {
   display: inline-flex;
