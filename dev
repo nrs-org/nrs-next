@@ -61,7 +61,12 @@ fi
 pc_config_args=()
 pc_log_file="$NRS_STACK_STATE_DIR/process-compose-client.log"
 case "$1" in
-  up|run|graph|info) pc_config_args=(--config "$nrs_stack_root/process-compose.yaml") ;;
+  up|run|graph|info)
+    pc_config_args=(--config "$nrs_stack_root/process-compose.yaml")
+    # Optional per-user services and overrides, merged over the stack's config.
+    pc_local_config="${NRS_STACK_LOCAL_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/nrs-stack/process-compose.yaml}"
+    if [[ -f "$pc_local_config" ]]; then pc_config_args+=(--config "$pc_local_config"); fi
+    ;;
 esac
 case "$1" in
   up|run) pc_log_file="$NRS_STACK_STATE_DIR/process-compose.log" ;;

@@ -150,6 +150,12 @@ same state-directory override to subsequent `status`, `attach`, and `down`
 commands when running a second stack. Process Compose configuration lives in
 `process-compose.yaml`; `./dev` also forwards other Process Compose commands.
 
+To add your own services or override existing ones, put a Process Compose file
+at `~/.config/nrs-stack/process-compose.yaml` (or set `NRS_STACK_LOCAL_CONFIG`).
+`./dev` merges it over `process-compose.yaml` when it exists. It can use the
+variables above and depend on stack services, for example
+`depends_on: {musiclib: {condition: process_healthy}}`.
+
 ### Store endpoints
 
 The app defaults to `http://127.0.0.1:3738` (anime) and
