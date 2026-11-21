@@ -87,6 +87,7 @@ stack is up. Its schedules are cron expressions in local time:
 | `impact-periods` | `5 * * * *` | `POST /api/v1/impacts/refresh-periods` on nrs-app: saves meme, waifu, and PADS impacts whose period runs to `today` again once the (UTC) date has moved on |
 | `musiclib-update` | `0 6 * * *` | `POST /api/update` on musiclib, waiting for the job: syncs musiclib's URL mirror, then the player's update roots |
 | `list-sync` | `30 7 * * *` | `POST /api/v1/lists/sync?wait=true` on nrs-app: full MAL/AniList sync |
+| `lastfm-backfill` | `20 * * * *` | `scripts/lastfm-backfill.py`: imports scrobbles from a Last.fm export (`lastfm-backfill/scrobbles.csv` beside musiclib's database) whose tracks are now in the library, into musiclib's play history; skipped without an export |
 
 Set `NRS_CRON_<JOB>` when starting the stack to change a schedule, for
 example `NRS_CRON_LIST_SYNC="0 */6 * * *"`, or to `off`. A run missed while

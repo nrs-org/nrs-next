@@ -149,11 +149,26 @@ def impact_periods(job):
         raise RuntimeError(f"{len(body['failed'])} impact(s) failed")
 
 
+def lastfm_backfill(job):
+    # Imports Last.fm export scrobbles whose tracks are now in musiclib's
+    # library; see scripts/lastfm-backfill.py for its files and rules.
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/lastfm-backfill.py")],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    lines = result.stdout.splitlines()
+    if result.returncode == 3:
+        raise Skipped(lines[-1] if lines else "nothing new")
+    for line in lines:
+        log(job, line)
+    if result.returncode:
+        raise RuntimeError(f"lastfm-backfill.py exited with {result.returncode}")
+
+
 JOBS = {
     "mb-replication": ("10 * * * *", mb_replication),
     "impact-periods": ("5 * * * *", impact_periods),
     "musiclib-update": ("0 6 * * *", musiclib_update),
     "list-sync": ("30 7 * * *", list_sync),
+    "lastfm-backfill": ("20 * * * *", lastfm_backfill),
 }
 
 
