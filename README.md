@@ -56,7 +56,8 @@ set `CARGO_TARGET_DIR`, is unavailable, services skip Cargo and run their saved
 builds instead of rebuilding in `target/` on the main drive.
 NRS frontend asset edits only require a browser refresh. Musiclib's player
 HTML is embedded in release builds, so run `./dev restart musiclib` and then
-refresh after editing it; musiclib's `dev` builds read the HTML on each request.
+refresh after editing it; musiclib's `dev` builds and the `release-live-web`
+profile (a release build otherwise) read the HTML on each request.
 
 Process Compose is pinned to 1.122.0. File watching is available but is not
 configured; the current development loop uses explicit service restarts.
@@ -137,7 +138,7 @@ Overrides are environment variables. Launcher paths resolve from `nrs-next`;
 | `ANIME_STORE_DB` | Anime store's existing configuration, otherwise `$XDG_DATA_HOME/nrs-anime-store/anime.db` |
 | `NRS_MUSIC_STORE_DB` | `musiclib.db` in musiclib's data directory |
 | `MUSICLIB_CONFIG_DIR`, `MUSICLIB_CACHE_DIR`, `MUSICLIB_DATA_DIR` | Musiclib's platform directories; passed to musiclib unchanged |
-| `NRS_BUILD_PROFILE` | `dev` (use `release` for optimized builds) |
+| `NRS_BUILD_PROFILE` | `dev` (use `release` for optimized builds, or `release-live-web` for optimized builds that read the player HTML from source) |
 | `NRS_APP_PORT` | `3737` |
 | `NRS_ANIME_STORE_PORT` | `3738` |
 | `NRS_MUSIC_STORE_PORT` | `4600` |

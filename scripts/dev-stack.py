@@ -147,6 +147,12 @@ def run(service):
     # precedence for every service, without evaluating credentials as shell code.
     load_dotenv(repo / ".env", override=False)
     profile = os.environ.get("NRS_BUILD_PROFILE", "dev")
+    # release-live-web is the release build, with the musiclib player HTML read
+    # from the source tree as in dev builds (nrs-app always serves its assets
+    # from the checkout).
+    if profile == "release-live-web":
+        profile = "release"
+        os.environ["MUSICLIB_LIVE_FRONTEND"] = "1"
 
     if service == "anime-store":
         os.environ["ANIME_STORE_BIND"] = f"127.0.0.1:{PORTS[service]}"

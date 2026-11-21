@@ -55,7 +55,7 @@ and builds before launching the new executable.
 | --- | --- |
 | `crates/nrs-app/assets/` HTML, CSS, or JavaScript | Refresh the browser; no build or server restart |
 | NRS Rust crates, including scoring and persistence | `./dev restart nrs-app` |
-| Musiclib player HTML/CSS/JS (`../musiclib-rs/src/bin/server/frontend/index.html`) | Refresh the browser in the default `dev` profile; `./dev restart musiclib` first in `release` |
+| Musiclib player HTML/CSS/JS (`../musiclib-rs/src/bin/server/frontend/index.html`) | Refresh the browser in the `dev` and `release-live-web` profiles; `./dev restart musiclib` first in `release` |
 | Musiclib server or library Rust code | `./dev restart musiclib` |
 | Anime store Go code | `./dev restart anime-store` |
 | yt-dlp wrapper Rust code | `./dev restart ytdlp` |
@@ -73,6 +73,11 @@ builds, start the supervisor with the `release` profile:
 ./dev down
 NRS_BUILD_PROFILE=release ./dev up -D
 ```
+
+`NRS_BUILD_PROFILE=release-live-web` runs the same release builds (sharing
+their cache and saved executables) but sets `MUSICLIB_LIVE_FRONTEND` so the
+player HTML is read from the source tree, as in `dev`. nrs-app serves
+`crates/nrs-app/assets/` from the checkout in every profile.
 
 The supervisor retains its startup environment. Set the profile when starting
 the stack; setting it only on a later `./dev restart` client invocation does
