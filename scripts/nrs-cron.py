@@ -261,10 +261,13 @@ def read_state():
 
 
 def due_at(name, job_state):
-    """When the job is next due: after its last start, or after the scheduler
-    first saw it, so a job is not run immediately when it is added."""
+    """When the job is next due: after its last start or end, whichever is
+    later, or after the scheduler first saw it, so a job is not run immediately
+    when it is added. Counting from the end moves the due time past slots that
+    came up while a long run was still going, which start no run."""
     expression = schedule(name)
-    base = job_state.get("last_start") or job_state.get("since")
+    base = (max(job_state.get("last_start") or "", job_state.get("last_end") or "")
+            or job_state.get("since"))
     if expression is None or base is None:
         return None
     return next_run(expression, datetime.fromisoformat(base))
