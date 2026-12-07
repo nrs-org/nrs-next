@@ -218,12 +218,22 @@ impl Store {
     /// `(entry, impact, dah_params)` for every `visual` impact, under
     /// each entry scoring sees it on (see `impact_kinds_by_entry`).
     pub fn visual_impacts(&self) -> Result<Vec<(String, String, Option<String>)>> {
+        self.impacts_by_kind("visual")
+    }
+
+    /// `(entry, impact, dah_params)` for every `music` impact, under
+    /// each entry scoring sees it on (see `impact_kinds_by_entry`).
+    pub fn music_impacts(&self) -> Result<Vec<(String, String, Option<String>)>> {
+        self.impacts_by_kind("music")
+    }
+
+    fn impacts_by_kind(&self, kind: &str) -> Result<Vec<(String, String, Option<String>)>> {
         let mut stmt = self.conn.prepare(
             "SELECT COALESCE(m.contributor, i.target), i.id, i.dah_params \
              FROM impact i LEFT JOIN impact_member m ON m.impact = i.id \
-             WHERE i.dah_kind = 'visual'",
+             WHERE i.dah_kind = ?1",
         )?;
-        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        let rows = stmt.query_map(params![kind], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
         rows.collect::<std::result::Result<_, _>>()
             .map_err(Into::into)
     }

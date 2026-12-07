@@ -9,7 +9,7 @@ mod progress;
 pub(crate) use adopt::{
     entry_adopt, entry_related, entry_related_add, store_discover, stores_search,
 };
-pub(crate) use media::{entry_media, visual_grades};
+pub(crate) use media::{entry_media, music_grades, visual_grades};
 pub(crate) use names::{entry_names, entry_title_refresh, entry_title_set};
 pub(crate) use lists::{
     anilist_token, lists_disconnect, lists_plan, lists_push, lists_status, lists_sync_start,

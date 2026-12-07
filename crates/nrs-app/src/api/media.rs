@@ -287,6 +287,124 @@ pub(crate) async fn visual_grades(
     Ok(Json(grades))
 }
 
+#[derive(Deserialize)]
+pub(crate) struct MusicGradesQuery {
+    /// Optional NRS entry ID to annotate tracks that share an NRS relation
+    /// (same anime / franchise / album / artist / remix).
+    #[serde(rename = "for")]
+    for_entry: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct MusicGrade {
+    entry: String,
+    title: String,
+    impact: String,
+    music_base: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shared: Option<String>,
+}
+
+/// Every music grade (`music_base`) across all entries, highest first.
+/// When `?for=<entry_id>` is passed, entries sharing a 1- or 2-hop NRS
+/// relation (remix, or common anime / franchise / album / artist parent)
+/// carry a short `shared` label.
+pub(crate) async fn music_grades(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<MusicGradesQuery>,
+) -> ApiResult<Vec<MusicGrade>> {
+    let store = state.store.as_ref().ok_or_else(|| {
+        api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "entry API requires database mode",
+        )
+    })?;
+    let store = store
+        .lock()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "store lock poisoned"))?;
+    let entries = store
+        .list_entries()
+        .map_err(|error| store_error("load entries", error))?;
+    let by_id: HashMap<&str, _> = entries.iter().map(|e| (e.id.0.as_str(), e)).collect();
+    let impacts = store
+        .music_impacts()
+        .map_err(|error| store_error("load music impacts", error))?;
+
+    let mut shared_labels: HashMap<String, String> = HashMap::new();
+    if let Some(target_id) = query.for_entry.as_deref().filter(|s| !s.is_empty()) {
+        if let Ok(rels) = store.relations_for_entry(&EntryId(target_id.to_owned())) {
+            for rel in rels {
+                let other = if rel.from.0 == target_id {
+                    &rel.to.0
+                } else {
+                    &rel.from.0
+                };
+                if rel.kind == RelKind::Remix {
+                    shared_labels
+                        .entry(other.clone())
+                        .or_insert_with(|| "Remix".to_owned());
+                }
+                // Tracks linked to the same anime / franchise / album / artist.
+                if matches!(
+                    rel.kind,
+                    RelKind::FeatureMusic | RelKind::Contains | RelKind::Credit
+                ) {
+                    let parent_title = by_id
+                        .get(other.as_str())
+                        .map(|e| entry_display_name(e).to_string())
+                        .unwrap_or_else(|| other.clone());
+                    if let Ok(siblings) = store.relations_for_entry(&EntryId(other.clone())) {
+                        for sib in siblings {
+                            if !matches!(
+                                sib.kind,
+                                RelKind::FeatureMusic | RelKind::Contains | RelKind::Credit
+                            ) {
+                                continue;
+                            }
+                            let sib_id = if sib.from.0 == *other {
+                                &sib.to.0
+                            } else {
+                                &sib.from.0
+                            };
+                            if sib_id != target_id {
+                                shared_labels
+                                    .entry(sib_id.clone())
+                                    .or_insert_with(|| parent_title.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    drop(store);
+
+    let number = |params: &serde_json::Value, key: &str| -> Option<f32> {
+        match &params[key] {
+            serde_json::Value::String(value) => value.parse().ok(),
+            value => value.as_f64().map(|value| value as f32),
+        }
+    };
+    let mut grades: Vec<MusicGrade> = impacts
+        .into_iter()
+        .filter_map(|(entry_id, impact, params)| {
+            let entry = by_id.get(entry_id.as_str())?;
+            let params: serde_json::Value = serde_json::from_str(&params?).ok()?;
+            let music_base = number(&params, "music_base")?;
+            let shared = shared_labels.get(&entry_id).cloned();
+            Some(MusicGrade {
+                entry: entry_id,
+                title: entry_display_name(entry).to_string(),
+                impact,
+                music_base,
+                shared,
+            })
+        })
+        .collect();
+    grades.sort_by(|a, b| b.music_base.total_cmp(&a.music_base));
+    Ok(Json(grades))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

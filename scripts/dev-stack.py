@@ -173,6 +173,11 @@ def run(service):
         os.environ["YTMUSICAPI_SERVER_URL"] = f"http://127.0.0.1:{PORTS['ytmusicapi']}"
         # The player's shuffle mix reads NRS scores on demand.
         os.environ["NRS_APP_URL"] = f"http://127.0.0.1:{PORTS['nrs-app']}"
+        # Frozen score-anchor ladder for the quick-rate panel (read-only).
+        os.environ.setdefault(
+            "NRS_ANCHORS_DB",
+            str(path_setting("NRS_ANCHORS_DB", ROOT / "scratch/rebalance-2026/state.sqlite")),
+        )
         # match.rhai loads the learned matcher through the ffi module; without
         # it soft-dedup still runs but scores every pair DISTINCT.
         command = [music_binary(profile, "server"),
