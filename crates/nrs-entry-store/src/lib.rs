@@ -336,6 +336,11 @@ impl EntryStore for HttpEntryStore {
             }
             pairs.append_pair("limit", &limit.to_string());
         }
+        // Musiclib percent-decodes query parameters without treating '+' as a space.
+        if let Some(query) = url.query().filter(|query| query.contains('+')) {
+            let query = query.replace('+', "%20");
+            url.set_query(Some(&query));
+        }
         let response: SearchResults = self.get_url(url)?;
         Ok(response.results)
     }
@@ -624,7 +629,7 @@ mod tests {
         let responses = [
             MockResponse::ok("GET /nrs-store/v1/capabilities HTTP/1.1", capabilities),
             MockResponse::ok(
-                "GET /nrs-store/v1/search?q=love+me&kind=track&limit=5 HTTP/1.1",
+                "GET /nrs-store/v1/search?q=love%20%2B%20me&kind=track&limit=5 HTTP/1.1",
                 r#"{"results":[{"store_id":"7","title":"Love Me","kind":"track","subtitle":"X","canonical_url":"https://e/7","urls":["https://e/7"]}]}"#,
             ),
             MockResponse::ok("GET /nrs-store/v1/capabilities HTTP/1.1", capabilities),
@@ -636,7 +641,7 @@ mod tests {
         let (base_url, server) = mock_server(responses);
         let client = HttpEntryStore::new(&base_url).unwrap();
 
-        let results = client.search("love me", Some("track"), 5).unwrap();
+        let results = client.search("love + me", Some("track"), 5).unwrap();
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].canonical_url.as_deref(), Some("https://e/7"));
         let suggestions = client.suggest_relations("7", Directions::Both).unwrap();
