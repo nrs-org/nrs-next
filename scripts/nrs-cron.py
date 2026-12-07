@@ -28,7 +28,23 @@ ROOT = Path(__file__).resolve().parent.parent
 STATE = Path(os.environ.get("NRS_STACK_STATE_DIR", ROOT / ".dev-stack")) / "cron"
 APP = f"http://127.0.0.1:{os.environ.get('NRS_APP_PORT', '3737')}"
 MUSIC = f"http://127.0.0.1:{os.environ.get('NRS_MUSIC_STORE_PORT', '4600')}"
+DISCOGS = f"http://127.0.0.1:{os.environ.get('NRS_DISCOGS_PORT', '5002')}"
 MB_CONTAINER = os.environ.get("NRS_MB_CONTAINER", "musicbrainz-docker-musicbrainz-1")
+LMB_DIR = Path(os.environ.get("NRS_LMB_DIR", ROOT / "../lightweight-mb"))
+LMB_DB = Path(os.environ.get("NRS_LMB_DB", "/mnt/cocker/mirrors/musicbrainz.db"))
+LMB_TOKEN_FILE = Path(os.environ.get(
+    "NRS_MB_TOKEN_FILE",
+    Path.home() / ".config/musiclib-rs/metabrainz_access_token",
+))
+DISCOGS_DIR = Path(os.environ.get("NRS_DISCOGS_DIR", ROOT / "../lightweight-discogs"))
+DISCOGS_DB = Path(os.environ.get(
+    "NRS_DISCOGS_DB",
+    "/mnt/cocker/mirrors/discogs.db",
+))
+DISCOGS_TMP_DIR = Path(os.environ.get(
+    "NRS_DISCOGS_TMP_DIR",
+    "/mnt/cocker/mirrors/tmp",
+))
 
 
 class Skipped(Exception):
@@ -59,8 +75,30 @@ def http(method, url, body=None, timeout=60):
 # there was nothing to do.
 
 def mb_replication(job):
-    # replication.sh retries failed packets itself and logs to mirror.log in the
-    # container, not to stdout; show the end of that log for this run.
+    # Prefer lightweight-mb plain WAL sync when its database is present;
+    # fall back to musicbrainz-docker if NRS_MB_BACKEND=docker or DB absent.
+    lmb_bin = LMB_DIR / "bin/lightweight-mb"
+    if os.environ.get("NRS_MB_BACKEND") != "docker" and lmb_bin.is_file() and LMB_DB.is_file():
+        env = dict(os.environ)
+        if not env.get("METABRAINZ_ACCESS_TOKEN"):
+            for cand in (LMB_TOKEN_FILE, Path.home() / "dev/musicbrainz-docker/local/secrets/metabrainz_access_token"):
+                if cand.is_file():
+                    env["METABRAINZ_ACCESS_TOKEN"] = cand.read_text().strip()
+                    break
+        if not env.get("METABRAINZ_ACCESS_TOKEN"):
+            raise RuntimeError("METABRAINZ_ACCESS_TOKEN not set and token file not found")
+        tmp_dir = DISCOGS_TMP_DIR
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        env["TMPDIR"] = str(tmp_dir)
+        env["SQLITE_TMPDIR"] = str(tmp_dir)
+        result = subprocess.run([str(lmb_bin), "sync", "--db", str(LMB_DB)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+        for line in result.stdout.splitlines():
+            log(job, line)
+        if result.returncode:
+            raise RuntimeError(f"lightweight-mb sync exited with {result.returncode}")
+        return
+    # Legacy musicbrainz-docker replication.sh path.
     script = "replication.sh; rc=$?; tail -n 4 /musicbrainz-server/mirror.log; exit $rc"
     result = subprocess.run(["docker", "exec", MB_CONTAINER, "bash", "-c", script],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -163,12 +201,65 @@ def lastfm_backfill(job):
         raise RuntimeError(f"lastfm-backfill.py exited with {result.returncode}")
 
 
+def discogs_sync(job):
+    # Streams the latest monthly Discogs CC0 XML dump straight into a
+    # zstd-compressed SQLite mirror and notifies the local server to reload.
+    binary = DISCOGS_DIR / "bin/lightweight-discogs"
+    if not binary.is_file():
+        raise Skipped(f"lightweight-discogs binary not found: {binary}")
+    # Ensure target directories live on mounted partitions (never create mount
+    # dirs on a nearly-full root filesystem when an external drive is absent).
+    for label, target in [("db", DISCOGS_DB.parent), ("tmp", DISCOGS_TMP_DIR)]:
+        anchor = target
+        while not anchor.exists() and anchor != anchor.parent:
+            anchor = anchor.parent
+        if anchor == Path("/") or anchor == Path("/run/media") or anchor == Path("/run/media/ayaneso"):
+            raise Skipped(f"discogs {label} partition not mounted for {target}")
+    env = dict(os.environ)
+    env.setdefault("LD_ZSTD_LEVEL", "9")
+    cmd = [
+        str(binary), "sync",
+        "--storage", "zstd",
+        "--db", str(DISCOGS_DB),
+        "--tmp-dir", str(DISCOGS_TMP_DIR),
+        "--reload-url", f"{DISCOGS}/_reload",
+    ]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    stderr_lines = []
+
+    def pump_stderr():
+        for line in proc.stderr:
+            line = line.rstrip()
+            stderr_lines.append(line)
+            log(job, line)
+
+    t = threading.Thread(target=pump_stderr, daemon=True)
+    t.start()
+    stdout = proc.stdout.read()
+    t.join()
+    rc = proc.wait()
+    if rc != 0:
+        raise RuntimeError(f"lightweight-discogs sync exited with {rc}")
+    try:
+        report = json.loads(stdout)
+    except ValueError:
+        report = {}
+    state = report.get("state") or {}
+    if report.get("updated") is False:
+        raise Skipped(f"already on dump {state.get('dump_date', '?')}")
+    log(job, f"synced dump {state.get('dump_date', '?')}: "
+             f"{state.get('artists', 0)} artists, {state.get('masters', 0)} masters, "
+             f"{state.get('releases', 0)} releases "
+             f"({state.get('database_bytes', 0) / (1024 ** 3):.2f} GiB)")
+
+
 JOBS = {
     "mb-replication": ("10 * * * *", mb_replication),
     "impact-periods": ("5 * * * *", impact_periods),
     "musiclib-update": ("0 6 * * *", musiclib_update),
     "list-sync": ("30 7 * * *", list_sync),
     "lastfm-backfill": ("20 * * * *", lastfm_backfill),
+    "discogs-sync": ("0 4 3 * *", discogs_sync),
 }
 
 
