@@ -709,6 +709,8 @@ input[type="range"] { accent-color: var(--brass); }
 .split-legend { display: grid; gap: .3rem; margin-top: .5rem; }
 .split-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 5rem; gap: .5rem; align-items: center; color: var(--bone-300); font-size: .82rem; }
 .split-row input { width: 100%; }
+.split-value { display: flex; align-items: baseline; gap: .25rem; min-width: 0; }
+.split-value input { width: 100%; min-width: 0; }
 .split-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .split-footer { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; margin-top: .5rem; color: var(--bone-500); font-size: .78rem; }
 .split-tools { display: flex; gap: .4rem; }
@@ -789,7 +791,7 @@ input[type="range"] { accent-color: var(--brass); }
 .card-split .split-handle { top: -.15rem; bottom: -.15rem; }
 .card-split .split-legend { gap: .1rem; margin-top: .3rem; }
 .card-split .split-row.tree { grid-template-columns: auto auto minmax(0, 1fr) 4.5rem 3.6rem auto; gap: .45rem; font-size: .76rem; }
-.card-split .split-row input[type="number"] { width: 100%; padding: .1rem .3rem; font-size: .74rem; border: 1px solid var(--ink-600); border-radius: .25rem; background: var(--ink-950); color: var(--bone-100); }
+.card-split .split-value input { padding: .1rem .3rem; font-size: .74rem; border: 1px solid var(--ink-600); border-radius: .25rem; background: var(--ink-950); color: var(--bone-100); }
 .card-split .split-tools { gap: .3rem .9rem; align-items: center; margin-top: .4rem; font-size: .74rem; }
 .card-split .split-add input { padding: .15rem .4rem; font-size: .74rem; border: 1px solid var(--ink-600); border-radius: .25rem; background: var(--ink-950); color: var(--bone-100); }
 .card-split .split-add { min-width: 12rem; }
@@ -811,6 +813,31 @@ input[type="range"] { accent-color: var(--brass); }
 .entry-picker-results { display: flex; flex-direction: column; gap: .15rem; }
 .entry-picker-results:empty { display: none; }
 .entry-picker-results .split-result .dim { margin-left: .3rem; font-size: .7rem; }
+.relation-split-panel { margin: .45rem 0; border-color: var(--ink-800); background: var(--ink-950); }
+.relation-split-panel .editor-form { padding: .55rem .85rem; }
+.relation-split-panel .editor-actions { display: flex; justify-content: flex-end; margin-top: .3rem; padding-top: .4rem; border: 0; gap: .55rem; }
+.relation-split-panel .editor-actions .button { padding: .25rem .65rem; font-size: .74rem; }
+.derivation-editor { display: grid; gap: .35rem; }
+.derivation-editor .card-split { margin: 0; }
+.derivation-tools, .derivation-source-picker { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; font-size: .76rem; }
+.derivation-source-picker { align-items: center; }
+.derivation-source-picker input:not([type="hidden"]) { padding: .15rem .35rem; }
+.derivation-work { margin: 0; color: var(--bone-500); font-size: .74rem; }
+[data-source-settings]:empty { display: none; }
+.derivation-credit { display: grid; gap: .2rem; font-size: .76rem; }
+.derivation-credit-heading, .derivation-legacy-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.derivation-credit-name { min-width: 0; overflow-wrap: anywhere; color: var(--bone-100); }
+.single-source .derivation-credit-name { display: none; }
+.derivation-credit .form-field { display: flex; align-items: center; gap: .4rem; }
+.derivation-credit .form-field select { padding: .15rem .35rem; font-size: .76rem; width: auto; max-width: 100%; }
+.derivation-editor .raw-advanced { margin: .15rem 0; }
+.derivation-editor .raw-advanced > summary { margin: 0; color: var(--bone-300); }
+.derivation-editor .raw-advanced[open] > summary { margin-bottom: .35rem; }
+.derivation-credit .form-field input:not([type="range"]):not([type="checkbox"]) { padding: .15rem .35rem; }
+.derivation-credit [data-base-credit] { max-width: 4.5rem; }
+.derivation-legacy-row { padding: .15rem 0; font-size: .76rem; }
+.source-weight { color: var(--bone-500); font-size: .72rem; }
+.derivation-anchor { display: grid; grid-template-columns: minmax(0, 9rem) 5rem auto; justify-content: start; gap: .5rem; align-items: center; margin: .3rem 0; }
 
 /* Entry score breakdown (bindScore). */
 .score-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem 2.5rem; margin: .6rem 0 1rem; }

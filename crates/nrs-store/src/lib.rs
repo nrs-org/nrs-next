@@ -37,7 +37,7 @@ pub use resync::{ReboundEntry, ResyncPlan, RetitledEntry, SharedBase, SharedChan
 pub use review_queue::ReviewImpact;
 pub use waiver::Waiver;
 pub use split::{
-    flatten as flatten_split, infer as infer_split, remove_member as remove_split_member,
+    flatten as flatten_split, flatten_shares as split_shares, infer as infer_split, remove_member as remove_split_member,
     validate as validate_split, SplitNode, SplitRule,
 };
 pub use shared::{

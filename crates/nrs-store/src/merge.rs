@@ -548,17 +548,17 @@ mod tests {
             .add_relation(RelKind::Contains, &album, &old, &identity)
             .unwrap();
         let remix_old = store
-            .add_relation(RelKind::Remix, &old, &remix, &Transform::Scalar(0.2))
+            .add_relation(RelKind::DerivedFrom, &old, &remix, &Transform::Scalar(0.2))
             .unwrap();
         let remix_new = store
-            .add_relation(RelKind::Remix, &new, &remix, &Transform::Scalar(0.2))
+            .add_relation(RelKind::DerivedFrom, &new, &remix, &Transform::Scalar(0.2))
             .unwrap();
         let ends = serde_json::json!({ "from_entry": new.0, "to_entry": remix.0 });
         store
             .set_relation_dah(&remix_new, &ends.to_string())
             .unwrap();
         let between = store
-            .add_relation(RelKind::Remix, &new, &old, &identity)
+            .add_relation(RelKind::DerivedFrom, &new, &old, &identity)
             .unwrap();
         store
             .set_waiver(&new, "dah-no-music-impact", Some("new"))
@@ -621,7 +621,7 @@ mod tests {
             .relations_for_entry(&old)
             .unwrap()
             .into_iter()
-            .filter(|r| r.kind == RelKind::Remix)
+            .filter(|r| r.kind == RelKind::DerivedFrom)
             .map(|r| r.id)
             .collect();
         assert_eq!(remixes, vec![remix_old, remix_new]);
@@ -740,7 +740,7 @@ mod tests {
             }],
             relations: vec![
                 nrs_core::Relation {
-                    kind: RelKind::Remix,
+                    kind: RelKind::DerivedFrom,
                     from: a.clone(),
                     to: c.clone(),
                     transform: Transform::Scalar(0.2),

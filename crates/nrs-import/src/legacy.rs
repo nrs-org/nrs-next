@@ -282,7 +282,7 @@ pub fn contains_weighted(from: nrs_core::EntryId, to: nrs_core::EntryId, factor:
 
 pub fn remix(from: nrs_core::EntryId, to: nrs_core::EntryId) -> Relation {
     Relation {
-        kind: RelKind::Remix,
+        kind: RelKind::DerivedFrom,
         from,
         to,
         transform: Transform::Scalar(0.2),

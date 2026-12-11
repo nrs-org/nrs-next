@@ -286,6 +286,7 @@ async fn main() {
             post(api::impact_make_shared),
         )
         .route("/entries/{entry_id}/relations", post(api::relation_add))
+        .route("/entries/{entry_id}/derivations", get(api::derivation_get).put(api::derivation_save))
         .route(
             "/entries/{entry_id}/relations/{relation_id}",
             put(api::relation_edit).delete(api::relation_delete),

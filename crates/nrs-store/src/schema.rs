@@ -327,9 +327,29 @@ const SCHEMA_V15: &str = r#"
 ALTER TABLE entry ADD COLUMN title_renamed INTEGER NOT NULL DEFAULT 0;
 "#;
 
+const SCHEMA_V16: &str = r#"
+CREATE TABLE IF NOT EXISTS derivation_split (
+    work TEXT PRIMARY KEY REFERENCES entry(id) ON DELETE CASCADE,
+    tree TEXT NOT NULL
+);
+"#;
+
+const SCHEMA_V17: &str = r#"
+-- Keep the old Inspiration default on existing links when the editor
+-- starts offering the lower preset. Their scored transforms stay intact.
+UPDATE relation
+SET dah_params = json_set(dah_params, '$.weight', 0.05)
+WHERE kind IN ('derived_from', 'remix')
+  AND CASE WHEN json_valid(dah_params) THEN
+      json_extract(dah_params, '$.transformation') = 'inspiration'
+      AND json_extract(dah_params, '$.weight') IS NULL
+  ELSE 0 END;
+"#;
+
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
     SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V12_BACKFILL, SCHEMA_V14, SCHEMA_V15,
+    SCHEMA_V16, SCHEMA_V17,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<()> {
@@ -345,6 +365,35 @@ pub(crate) fn migrate(conn: &Connection) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migration_keeps_old_derivation_preset_weights() {
+        let conn = Connection::open_in_memory().unwrap();
+        for migration in &MIGRATIONS[..16] {
+            conn.execute_batch(migration).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 16).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO entry (id, store, store_id) VALUES ('a', 's', 'a'), ('b', 's', 'b');
+               INSERT INTO relation (id, kind, from_e, to_e, transform, dah_params) VALUES
+               ('adapt', 'derived_from', 'a', 'b', '{"Scalar":0.02}', '{"transformation":"adaptation","share":0.2,"weight":null}'),
+               ('inspire', 'derived_from', 'a', 'b', '{"Scalar":0.05}', '{"transformation":"inspiration"}'),
+               ('custom', 'derived_from', 'a', 'b', '{"Scalar":0.3}', '{"transformation":"adaptation","weight":0.3}'),
+               ('remix', 'remix', 'a', 'b', '{"Scalar":0.2}', NULL);"#,
+        ).unwrap();
+        migrate(&conn).unwrap();
+        let read = |id| -> (String, Option<f64>) {
+            conn.query_row(
+                "SELECT transform, json_extract(dah_params, '$.weight') FROM relation WHERE id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            ).unwrap()
+        };
+        assert_eq!(read("adapt"), (r#"{"Scalar":0.02}"#.to_owned(), None));
+        assert_eq!(read("inspire"), (r#"{"Scalar":0.05}"#.to_owned(), Some(0.05)));
+        assert_eq!(read("custom"), (r#"{"Scalar":0.3}"#.to_owned(), Some(0.30)));
+        assert_eq!(read("remix"), (r#"{"Scalar":0.2}"#.to_owned(), None));
+    }
 
     #[test]
     fn migration_removes_the_retired_central_alias_table() {

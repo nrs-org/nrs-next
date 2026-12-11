@@ -175,7 +175,7 @@ fn role_credit_generates_a_weighted_credit_relation() {
             (*v - 1.0).abs() > 1e-6,
             "expected a partial credit, got full 1.0"
         ),
-        Transform::Transport(_) => panic!("role weights should never produce a Transport"),
+        other => panic!("unexpected role weights: {other:?}"),
     }
 
     let scores = score(&snapshot, &params());
@@ -430,6 +430,10 @@ fn relabel_snapshot(
                 Transform::Regional(m) => {
                     Transform::Regional(m.iter().map(|(a, w)| (relabel(a), *w)).collect())
                 }
+                Transform::ScalarWithOverrides { factor, weights } => Transform::ScalarWithOverrides {
+                    factor: *factor,
+                    weights: weights.iter().map(|(a, w)| (relabel(a), *w)).collect(),
+                },
                 Transform::Transport(m) => Transform::Transport(
                     m.iter()
                         .map(|((a, b), w)| ((relabel(a), relabel(b)), *w))
@@ -502,7 +506,7 @@ fn shared_impacts_and_relation_contributors_reach_the_snapshot() {
         snapshot
             .relations
             .iter()
-            .find(|r| r.kind == RelKind::Remix && r.from == EntryId(from.into()))
+            .find(|r| r.kind == RelKind::DerivedFrom && r.from == EntryId(from.into()))
             .map(|r| r.transform.clone())
     };
     assert_eq!(remix_weight("A-1"), Some(Transform::Scalar(0.2 * 0.5)));

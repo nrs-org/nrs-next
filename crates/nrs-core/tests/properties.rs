@@ -197,8 +197,8 @@ fn mutual_remix_has_no_double_count() {
             impact("ib", "b", vec![moment("music", 1.0)]),
         ],
         vec![
-            rel(RelKind::Remix, "a", "b", r),
-            rel(RelKind::Remix, "b", "a", r),
+            rel(RelKind::DerivedFrom, "a", "b", r),
+            rel(RelKind::DerivedFrom, "b", "a", r),
             rel(RelKind::Contains, "c", "a", 1.0),
             rel(RelKind::Contains, "c", "b", 1.0),
         ],
@@ -328,7 +328,7 @@ fn explain_agrees_with_score() {
             impact("ib", "b", vec![moment("cozy", 1.0)]),
             impact("is", "solo", vec![moment("hype", 2.0)]),
         ],
-        vec![rel(RelKind::Remix, "a", "b", 0.2), rel(RelKind::Remix, "b", "a", 0.2)],
+        vec![rel(RelKind::DerivedFrom, "a", "b", 0.2), rel(RelKind::DerivedFrom, "b", "a", 0.2)],
     );
     assert!(close(value_of(&snap, "solo"), 2.0));
     let ex = explain(&snap, &params(), EntryId("a".into()));
@@ -351,7 +351,7 @@ fn explain_sources_sum_to_each_anchor() {
         ],
         vec![
             rel(RelKind::Contains, "a", "b", 0.5),
-            rel(RelKind::Remix, "b", "a", 0.2),
+            rel(RelKind::DerivedFrom, "b", "a", 0.2),
         ],
     );
     let ex = explain(&snap, &params(), EntryId("a".into()));

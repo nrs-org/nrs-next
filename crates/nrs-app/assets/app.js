@@ -17,7 +17,7 @@ const sections = {
 const relationSections = {
   structure: ["Structure", "Collections, albums, franchises, and their members.", ["Contains", "Contained by"]],
   authorship: ["Authorship", "Who made it and where their work appears.", ["Credited on", "Contributors"]],
-  lineage: ["Lineage", "Originals, remixes, and derived versions.", ["Remix of", "Remixed into"]],
+  lineage: ["Lineage", "Sources and the works derived from them.", ["Derived from", "Source for"]],
   influence: ["Influence", "Music carried into another entry, or value displaced by another work.", ["Features music", "Featured in", "Killed by", "Kills"]],
 };
 
@@ -70,7 +70,6 @@ const visualKinds = [
 
 const relationKinds = [
   ["contains", "Contains"],
-  ["remix", "Remix"],
   ["feature_music", "Feature music"],
   ["killed_by", "Killed-by"],
   ["credit", "Credit (contributor → work)"],
@@ -214,9 +213,11 @@ document.addEventListener("click", (event) => {
     if (name === "confirm-impact") confirmImpact(action.dataset.id);
     if (name === "share-impact") shareImpact(action.dataset.id);
     if (name === "add-relation") openRelationEditor(null, action);
+    if (name === "edit-sources") openDerivationEditor(currentEntryData?.entry.id, action);
     if (name === "edit-relation") {
       const relation = currentEntryData?.relations.find((item) => item.id === action.dataset.id);
-      if (relation) openRelationEditor(relation, action);
+      if (relation?.kind === "derived_from") openDerivationEditor(relation.to, action);
+      else if (relation) openRelationEditor(relation, action);
     }
     if (name === "delete-relation") deleteRelation(action.dataset.id);
     if (name === "rename-entry") openRenameEditor(action);
@@ -948,8 +949,16 @@ const TRANSFORM_INLINE_LIMIT = 4;
 
 function transformParts(transform) {
   if (transform.type === "regional") return ["anchor weights", transform.weights.map(({ anchor, weight }) => `${anchor} ${Math.round(weight * 100)}%`)];
+  if (transform.type === "scalar_with_overrides") return ["anchor weights", [
+    `default ${formatPercent(transform.factor)}`,
+    ...transform.weights.map(({ anchor, weight }) => `${anchor} ${formatPercent(weight)}`),
+  ]];
   if (transform.type === "transport") return ["anchor routes", transform.routes.map(({ from, to, weight }) => `${from}→${to} ${Math.round(weight * 100)}%`)];
   return [transform.type, []];
+}
+
+function formatPercent(fraction) {
+  return new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 }).format(fraction);
 }
 
 function transformList(parts) {
@@ -959,7 +968,7 @@ function transformList(parts) {
 function transformMarkup(transform) {
   if (!transform) return "";
   if (transform.type === "scalar") {
-    return Math.abs(transform.factor - 1) < .005 ? "full weight" : `${Math.round(transform.factor * 100)}% weight`;
+    return transform.factor === 1 ? "full weight" : `${formatPercent(transform.factor)} weight`;
   }
   const [label, parts] = transformParts(transform);
   if (parts.length <= TRANSFORM_INLINE_LIMIT) return escapeHtml(parts.join(" · "));
@@ -970,6 +979,10 @@ function transformMarkup(transform) {
 // (`compose*0.6+arrange*0.4`), with the computed weights one click
 // away for checking the math.
 function relationWeightMarkup(relation) {
+  if (relation.kind === "derived_from" && relation.params.transformation) {
+    const share = relation.params.share;
+    return `<span>${escapeHtml(relation.params.transformation)}${share == null ? "" : ` · ${formatPercent(share)} source share`}</span><span>${transformMarkup(relation.transform)}</span>`;
+  }
   if (relation.kind === "credit" && relation.params.roles) {
     const [, parts] = transformParts(relation.transform);
     const matrix = parts.length ? transformList(parts) : `<div class="transform-list">${transformMarkup(relation.transform)}</div>`;
@@ -1122,8 +1135,7 @@ function editionLabel(edition) {
 function relatedPhrase(suggestion) {
   const incoming = suggestion.direction === "incoming";
   if (suggestion.kind === "contains") return incoming ? "on" : "contains";
-  // Remix relations run from the source to the derived work.
-  if (suggestion.kind === "remix") return incoming ? "remix of" : "remixed into";
+  if (suggestion.kind === "remix" || suggestion.kind === "derived_from") return incoming ? "derived from" : "source for";
   return incoming ? `${suggestion.kind} of` : suggestion.kind;
 }
 
@@ -1844,11 +1856,11 @@ function bindRangeOutputs(root) {
   });
 }
 
-function showEditor(host, title, formMarkup, onSubmit, onDelete) {
+function showEditor(host, title, formMarkup, onSubmit, onDelete, { compact = false } = {}) {
   document.querySelectorAll(".inline-editor-panel").forEach((panel) => panel.remove());
   const editor = document.createElement("section");
   editor.className = "inline-editor-panel";
-  editor.innerHTML = `<form class="editor-shell"><header><h3>${escapeHtml(title)}</h3><button class="icon-button" type="button" data-action="close-editor" aria-label="Close">×</button></header><div class="editor-form">${formMarkup}<p class="form-error" hidden></p><div class="editor-actions">${onDelete ? '<button class="danger-button" type="button" data-delete>delete</button>' : "<span></span>"}<span></span><button class="button" type="button" data-action="close-editor">cancel</button><button class="button primary" type="submit">save</button></div></div></form>`;
+  editor.innerHTML = `<form class="editor-shell" ${compact ? `aria-label="${escapeHtml(title)}"` : ""}>${compact ? "" : `<header><h3>${escapeHtml(title)}</h3><button class="icon-button" type="button" data-action="close-editor" aria-label="Close">×</button></header>`}<div class="editor-form">${formMarkup}<p class="form-error" hidden></p><div class="editor-actions">${onDelete ? '<button class="danger-button" type="button" data-delete>delete</button>' : "<span></span>"}<span></span><button class="button" type="button" data-action="close-editor">cancel</button><button class="button primary" type="submit">${compact ? "save split" : "save"}</button></div></div></form>`;
   if (host.classList.contains("details-body")) {
     host.append(editor);
   } else {
@@ -2054,14 +2066,17 @@ function formatShare(value) {
   return value >= 0.1 || value === 0 ? value.toFixed(2) : value.toFixed(4);
 }
 
-function bindSplitTree(container, impact, entryId) {
-  const original = JSON.stringify(impact.shared.split);
+function bindSplitTree(container, { split, members, entryId, onSave, sourceOptions = null }) {
+  const original = JSON.stringify(split);
   let tree = JSON.parse(original);
   let path = [];
   let filter = "";
   let showAll = false;
   let selected = new Set();
-  const titles = new Map(impact.shared.members.map((member) => [member.id, member.entry?.title || member.id]));
+  const titles = new Map(members.map((member) => [member.id, member.entry?.title || member.id]));
+  const whole = sourceOptions ? "all sources" : "whole impact";
+  const amountText = sourceOptions ? formatPercent : formatShare;
+  const shareScale = sourceOptions ? 100 : 1;
   const nodeAt = (at) => at.reduce((node, index) => node.children[index], tree);
   const current = () => nodeAt(path);
   const amountAt = (at) => {
@@ -2086,13 +2101,28 @@ function bindSplitTree(container, impact, entryId) {
     filter = "";
     showAll = false;
   };
+  const addMember = (id, title, share = 0) => {
+    if (entriesOf(tree).has(id)) {
+      showToast("That entry is already in the split", "error");
+      return;
+    }
+    const group = current();
+    titles.set(id, title || id);
+    const weights = group.children.map((child) => Number(child.weight) || 0);
+    const mean = weights.length ? weights.reduce((a, b) => a + b, 0) / weights.length : 1;
+    group.children.push({ type: "member", entry: id, share, weight: mean || 1 });
+    render();
+  };
 
   const render = () => {
     const group = current();
+    const showSplit = !sourceOptions || group.children.length > 0;
+    const count = countOf(group);
+    const unit = sourceOptions ? (count === 1 ? "source" : "sources") : (count === 1 ? "entry" : "entries");
     const portions = splitPortions(group);
     const amount = amountAt(path);
     const assigned = group.rule === "explicit" ? portions.reduce((a, b) => a + b, 0) : 1;
-    const crumbs = [`<button type="button" class="link-button" data-crumb="0">whole impact</button>`];
+    const crumbs = [`<button type="button" class="link-button" data-crumb="0">${whole}</button>`];
     path.forEach((_, depth) => crumbs.push(`<button type="button" class="link-button" data-crumb="${depth + 1}">${escapeHtml(nameOf(nodeAt(path.slice(0, depth + 1))))}</button>`));
     const needle = filter.trim().toLowerCase();
     const rows = group.children
@@ -2102,7 +2132,7 @@ function bindSplitTree(container, impact, entryId) {
     let left = 0;
     const segments = group.children.map((child, index) => {
       const width = portions[index];
-      const markup = `<span class="split-seg${child.type === "member" && child.entry === entryId ? " current" : ""}${child.type === "group" ? " group" : ""}" data-seg="${index}" style="left:${left * 100}%;width:${width * 100}%;background:${splitColors[index % splitColors.length]}" title="${escapeHtml(nameOf(child))} ${formatShare(width)}"></span>`;
+      const markup = `<span class="split-seg${child.type === "member" && child.entry === entryId ? " current" : ""}${child.type === "group" ? " group" : ""}" data-seg="${index}" style="left:${left * 100}%;width:${width * 100}%;background:${splitColors[index % splitColors.length]}" title="${escapeHtml(nameOf(child))} ${amountText(width)}"></span>`;
       left += width;
       return markup;
     }).join("");
@@ -2112,40 +2142,41 @@ function bindSplitTree(container, impact, entryId) {
       return `<span class="split-handle" data-handle="${index}" role="slider" tabindex="0" aria-label="boundary ${index + 1}" style="left:${edge * 100}%"></span>`;
     }).join("") : "";
     const valueField = (child, index) => {
-      if (group.rule === "explicit") return `<input type="number" min="0" max="1" step="0.01" data-share="${index}" value="${round(Number(child.share) || 0)}" aria-label="share">`;
-      if (group.rule === "weighted") return `<input type="number" min="0" step="any" data-weight="${index}" value="${round(Number(child.weight) || 0)}" aria-label="weight">`;
+      if (group.rule === "explicit") return `<span class="split-value"><input type="text" inputmode="decimal" data-share="${index}" value="${round((Number(child.share) || 0) * shareScale)}" aria-label="${sourceOptions ? "share in percent" : "share from 0 to 1"}">${sourceOptions ? '<span aria-hidden="true">%</span>' : ""}</span>`;
+      if (group.rule === "weighted") return `<span class="split-value"><input type="text" inputmode="decimal" data-weight="${index}" value="${round(Number(child.weight) || 0)}" aria-label="relative weight"></span>`;
       return `<span class="dim split-equal">equal</span>`;
     };
     const ruleNames = { explicit: "explicit shares", even: "evenly", weighted: "by weight" };
     container.innerHTML = `<div class="split-editor">
       ${path.length ? `<nav class="split-crumbs">${crumbs.join('<span class="dim"> › </span>')}</nav>` : ""}
-      <div class="split-head">
+      ${showSplit ? `<div class="split-head">
         <label class="split-rule">split <select data-rule>${Object.entries(ruleNames).map(([rule, label]) => `<option value="${rule}" ${rule === group.rule ? "selected" : ""}>${label}</option>`).join("")}</select></label>
         ${path.length ? `<label class="split-label">label <input data-label value="${escapeHtml(group.label || "")}" placeholder="${escapeHtml(group.rule)} group"></label>` : ""}
-        <span class="dim split-worth">${path.length ? `worth <span class="mono">${formatShare(amount)}</span> of the impact · ` : ""}${countOf(group)} entries</span>
+        <span class="dim split-worth">${path.length ? `<span class="mono">${amountText(amount)}</span> of ${whole} · ` : ""}${count} ${unit}</span>
       </div>
-      <div class="split-bar editable" data-split-bar>${segments}${handles}</div>
+      <div class="split-bar editable" data-split-bar>${segments}${handles}</div>` : ""}
       ${group.children.length > 10 ? `<input class="split-filter" type="search" data-filter placeholder="filter ${group.children.length} parts…" value="${escapeHtml(filter)}">` : ""}
       <div class="split-legend">${visible.map(({ child, index }) => `<div class="split-row tree">
         <input type="checkbox" data-select="${index}" ${selected.has(index) ? "checked" : ""} aria-label="select">
         <span class="split-swatch" style="background:${splitColors[index % splitColors.length]}"></span>
-        <span class="split-name">${child.type === "group" ? `<button type="button" class="link-button" data-open="${index}">${escapeHtml(nameOf(child))} ›</button> <small class="dim">${escapeHtml(ruleNames[child.rule])} · ${countOf(child)}</small>` : `${escapeHtml(nameOf(child))}${child.entry === entryId ? ' <small class="dim">(this entry)</small>' : ""}`}</span>
+        <span class="split-name">${child.type === "group" ? `<button type="button" class="link-button" data-open="${index}">${escapeHtml(nameOf(child))} ›</button> <small class="dim">${escapeHtml(ruleNames[child.rule])} · ${countOf(child)}</small>` : sourceOptions ? `<button type="button" class="link-button" data-edit-source="${index}" title="Edit credit settings">${escapeHtml(nameOf(child))}</button>` : `${escapeHtml(nameOf(child))}${child.entry === entryId ? ' <small class="dim">(this entry)</small>' : ""}`}</span>
         ${valueField(child, index)}
-        <span class="mono dim split-eff" data-eff="${index}" title="share of the whole impact">${formatShare(amount * portions[index])}</span>
+        <span class="mono dim split-eff" data-eff="${index}" title="share of ${whole}">${amountText(amount * portions[index])}</span>
         ${child.type === "group" ? `<button type="button" class="link-button" data-ungroup="${index}">ungroup</button>` : `<button type="button" class="chip-x" data-remove="${index}" aria-label="remove">×</button>`}
       </div>`).join("")}</div>
       ${visible.length < rows.length ? `<button type="button" class="link-button" data-show-all>show all ${rows.length}</button>` : ""}
       <div class="split-tools">
-        <span class="split-add"><input type="search" data-add placeholder="add an entry…" autocomplete="off"><span class="split-results" data-results></span></span>
-        <button class="link-button" type="button" data-group-selected ${selected.size ? "" : "disabled"}>group selected</button>
-        ${group.rule === "explicit" ? `<button class="link-button" type="button" data-split-even>split evenly</button><button class="link-button" type="button" data-split-normalize>normalize to 1</button>` : ""}
+        <span class="split-add"><input type="search" data-add placeholder="${sourceOptions ? "add a source…" : "add an entry…"}" autocomplete="off"><span class="split-results" data-results></span></span>
+        ${showSplit ? `<button class="link-button" type="button" data-group-selected ${selected.size ? "" : "disabled"}>group selected</button>` : ""}
+        ${showSplit && group.rule === "explicit" ? `${!sourceOptions || group.children.length > 1 ? '<button class="link-button" type="button" data-split-even>split evenly</button>' : ""}<button class="link-button" type="button" data-split-normalize>${sourceOptions ? "fill to 100%" : "normalize to 1"}</button>` : ""}
       </div>
       <div class="split-footer">
-        <span class="split-total" data-split-total>${group.rule === "explicit" ? `assigned <span class="mono">${formatShare(assigned)}</span>${assigned < .9995 ? ` · unassigned <span class="mono">${formatShare(1 - assigned)}</span>` : ""}` : ""}</span>
-        <span class="split-save" ${JSON.stringify(tree) === original ? "hidden" : ""}><button class="link-button" type="button" data-split-reset>reset</button><button class="button primary" type="button" data-split-save>save split</button></span>
+        <span class="split-total" data-split-total>${showSplit && group.rule === "explicit" ? `assigned <span class="mono">${amountText(assigned)}</span>${assigned < .9995 ? ` · unassigned <span class="mono">${amountText(1 - assigned)}</span>` : ""}` : ""}</span>
+        <span class="split-save" ${JSON.stringify(tree) === original ? "hidden" : ""}><button class="link-button" type="button" data-split-reset>reset split</button>${onSave ? '<button class="button primary" type="button" data-split-save>save split</button>' : ""}</span>
       </div>
     </div>`;
     bind();
+    sourceOptions?.onChange(tree);
   };
 
   // While dragging or typing, only positions and numbers move.
@@ -2164,12 +2195,12 @@ function bindSplitTree(container, impact, entryId) {
       const handle = container.querySelector(`[data-handle="${index}"]`);
       if (handle instanceof HTMLElement) handle.style.left = `${left * 100}%`;
       const input = container.querySelector(`[data-share="${index}"]`);
-      if (input instanceof HTMLInputElement && document.activeElement !== input) input.value = String(round(portion));
+      if (input instanceof HTMLInputElement && document.activeElement !== input) input.value = String(round(portion * shareScale));
       const eff = container.querySelector(`[data-eff="${index}"]`);
-      if (eff) eff.textContent = formatShare(amount * portion);
+      if (eff) eff.textContent = amountText(amount * portion);
     });
     const total = container.querySelector("[data-split-total]");
-    if (total && group.rule === "explicit") total.innerHTML = `assigned <span class="mono">${formatShare(left)}</span>${left < .9995 ? ` · unassigned <span class="mono">${formatShare(1 - left)}</span>` : ""}`;
+    if (total && group.rule === "explicit") total.innerHTML = `assigned <span class="mono">${amountText(left)}</span>${left < .9995 ? ` · unassigned <span class="mono">${amountText(1 - left)}</span>` : ""}`;
     const save = container.querySelector(".split-save");
     if (save instanceof HTMLElement) save.hidden = JSON.stringify(tree) === original;
   };
@@ -2178,8 +2209,8 @@ function bindSplitTree(container, impact, entryId) {
   const setRule = (group, rule) => {
     const portions = splitPortions(group);
     group.children.forEach((child, index) => {
-      child.share = round(portions[index]);
-      child.weight = round(portions[index]);
+      child.share = portions[index];
+      child.weight = portions[index];
     });
     group.rule = rule;
   };
@@ -2219,6 +2250,10 @@ function bindSplitTree(container, impact, entryId) {
       resetView();
       render();
     }));
+    container.querySelectorAll("[data-edit-source]").forEach((button) => button.addEventListener("click", () => {
+      const child = group.children[Number(button.dataset.editSource)];
+      sourceOptions?.onEdit(child.entry, nameOf(child));
+    }));
     container.querySelectorAll("[data-select]").forEach((box) => box.addEventListener("change", () => {
       const index = Number(box.dataset.select);
       if (box.checked) selected.add(index);
@@ -2226,14 +2261,17 @@ function bindSplitTree(container, impact, entryId) {
       const button = container.querySelector("[data-group-selected]");
       if (button instanceof HTMLButtonElement) button.disabled = selected.size < 1;
     }));
-    container.querySelectorAll("[data-share]").forEach((input) => input.addEventListener("input", () => {
+    container.querySelectorAll("[data-share]").forEach((input) => {
       const index = Number(input.dataset.share);
-      const others = splitPortions(group).reduce((a, b) => a + b, 0) - (Number(group.children[index].share) || 0);
-      const value = Number(input.value);
-      if (!Number.isFinite(value)) return;
-      group.children[index].share = round(Math.min(Math.max(0, value), 1 - others));
-      paint();
-    }));
+      input.addEventListener("input", () => {
+        const others = splitPortions(group).reduce((a, b) => a + b, 0) - (Number(group.children[index].share) || 0);
+        const value = Number(input.value.trim().replace(/%$/, "")) / shareScale;
+        if (!Number.isFinite(value)) return;
+        group.children[index].share = Math.max(0, Math.min(value, 1 - others));
+        paint();
+      });
+      input.addEventListener("blur", () => { input.value = String(round(group.children[index].share * shareScale)); });
+    });
     container.querySelectorAll("[data-weight]").forEach((input) => input.addEventListener("input", () => {
       const value = Number(input.value);
       if (!Number.isFinite(value) || value < 0) return;
@@ -2241,7 +2279,7 @@ function bindSplitTree(container, impact, entryId) {
       paint();
     }));
     container.querySelectorAll("[data-remove]").forEach((button) => button.addEventListener("click", () => {
-      if (countOf(tree) <= 1) {
+      if (!sourceOptions && countOf(tree) <= 1) {
         showToast("A shared impact needs at least one entry; delete the impact instead", "error");
         return;
       }
@@ -2259,10 +2297,14 @@ function bindSplitTree(container, impact, entryId) {
       const index = Number(button.dataset.ungroup);
       const inner = group.children[index];
       const innerPortions = splitPortions(inner);
+      const innerTotal = innerPortions.reduce((total, portion) => total + portion, 0);
+      if ((group.rule === "even" && inner.children.length !== 1) || (group.rule !== "explicit" && innerTotal < 1 - 1e-9)) {
+        setRule(group, "explicit");
+      }
       const lifted = inner.children.map((child, i) => ({
         ...child,
-        share: round((Number(inner.share) || 0) * innerPortions[i]),
-        weight: round((Number(inner.weight) || 0) * innerPortions[i]),
+        share: (Number(inner.share) || 0) * innerPortions[i],
+        weight: (Number(inner.weight) || 0) * innerPortions[i],
       }));
       group.children.splice(index, 1, ...lifted);
       selected = new Set();
@@ -2271,14 +2313,15 @@ function bindSplitTree(container, impact, entryId) {
     container.querySelector("[data-group-selected]")?.addEventListener("click", () => {
       const indices = [...selected].sort((a, b) => a - b);
       if (!indices.length) return;
+      if (group.rule === "even" && indices.length > 1) setRule(group, "explicit");
       const portions = splitPortions(group);
       const sum = indices.reduce((total, index) => total + portions[index], 0);
-      const inner = sum > 0 ? (index) => round(portions[index] / sum) : () => 0;
+      const inner = sum > 0 ? (index) => portions[index] / sum : () => 0;
       const node = {
         type: "group",
-        rule: "even",
-        share: round(indices.reduce((total, index) => total + (Number(group.children[index].share) || 0), 0)),
-        weight: round(indices.reduce((total, index) => total + (Number(group.children[index].weight) || 0), 0)),
+        rule: indices.every((i) => portions[i] === portions[indices[0]]) ? "even" : "weighted",
+        share: sum,
+        weight: indices.reduce((total, index) => total + (Number(group.children[index].weight) || 0), 0),
         children: indices.map((index) => ({ ...group.children[index], share: inner(index), weight: inner(index) })),
       };
       for (const index of [...indices].reverse()) group.children.splice(index, 1);
@@ -2288,17 +2331,22 @@ function bindSplitTree(container, impact, entryId) {
     });
     container.querySelector("[data-split-even]")?.addEventListener("click", () => {
       const assigned = splitPortions(group).reduce((a, b) => a + b, 0);
-      group.children.forEach((child) => child.share = round(assigned / group.children.length));
+      group.children.forEach((child) => child.share = assigned / group.children.length);
       render();
     });
     container.querySelector("[data-split-normalize]")?.addEventListener("click", () => {
       const assigned = splitPortions(group).reduce((a, b) => a + b, 0);
       if (assigned <= 0) return;
-      group.children.forEach((child) => child.share = round((Number(child.share) || 0) / assigned));
+      group.children.forEach((child) => child.share = (Number(child.share) || 0) / assigned);
       render();
     });
     const add = container.querySelector("[data-add]");
     const results = container.querySelector("[data-results]");
+    add?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      results?.querySelector("[data-pick]")?.click();
+    });
     add?.addEventListener("input", () => {
       clearTimeout(searchTimer);
       const query = add.value.trim();
@@ -2309,19 +2357,10 @@ function bindSplitTree(container, impact, entryId) {
       searchTimer = setTimeout(async () => {
         try {
           const found = await getJson(`/api/v1/entries?q=${encodeURIComponent(query)}&limit=8`);
-          if (!results) return;
-          results.innerHTML = found.entries.map((entry) => `<button type="button" class="split-result" data-pick="${escapeHtml(entry.id)}" data-title="${escapeHtml(entry.title)}">${escapeHtml(entry.title)} ${kindTag(entry.kind)}</button>`).join("") || `<span class="dim">no match</span>`;
+          if (!results?.isConnected || add.value.trim() !== query) return;
+          results.innerHTML = found.entries.filter((entry) => entry.id !== sourceOptions?.work).map((entry) => `<button type="button" class="split-result" data-pick="${escapeHtml(entry.id)}" data-title="${escapeHtml(entry.title)}">${escapeHtml(entry.title)} ${kindTag(entry.kind)}</button>`).join("") || `<span class="dim">no match</span>`;
           results.querySelectorAll("[data-pick]").forEach((pick) => pick.addEventListener("click", () => {
-            const id = pick.dataset.pick;
-            if (entriesOf(tree).has(id)) {
-              showToast("That entry is already in the split", "error");
-              return;
-            }
-            titles.set(id, pick.dataset.title || id);
-            const weights = group.children.map((child) => Number(child.weight) || 0);
-            const mean = weights.length ? weights.reduce((a, b) => a + b, 0) / weights.length : 1;
-            group.children.push({ type: "member", entry: id, share: 0, weight: round(mean || 1) });
-            render();
+            addMember(pick.dataset.pick, pick.dataset.title, sourceOptions && !tree.children.length ? 1 : 0);
           }));
         } catch (error) {
           showToast(error?.message || String(error), "error");
@@ -2339,8 +2378,8 @@ function bindSplitTree(container, impact, entryId) {
         const lower = portions.slice(0, index).reduce((a, b) => a + b, 0);
         const upper = index < portions.length - 1 ? lower + portions[index] + portions[index + 1] : 1;
         const boundary = Math.min(upper, Math.max(lower, Math.round(at * 100) / 100));
-        if (index < portions.length - 1) group.children[index + 1].share = round(upper - boundary);
-        group.children[index].share = round(boundary - lower);
+        if (index < portions.length - 1) group.children[index + 1].share = upper - boundary;
+        group.children[index].share = boundary - lower;
         paint();
       };
       handle.addEventListener("pointerdown", (event) => {
@@ -2375,9 +2414,7 @@ function bindSplitTree(container, impact, entryId) {
       const button = event.currentTarget;
       if (button instanceof HTMLButtonElement) button.disabled = true;
       try {
-        await sendJson(`/api/v1/entries/${encodeURIComponent(currentEntryData.entry.id)}/impacts/${encodeURIComponent(impact.id)}/shares`, "PUT", { split: tree });
-        await refreshEntry(currentEntryData.entry.id, { keepEditorFor: impact.id });
-        showToast("Split saved");
+        await onSave(tree);
       } catch (error) {
         if (button instanceof HTMLButtonElement) button.disabled = false;
         showToast(error?.message || String(error), "error");
@@ -2385,6 +2422,7 @@ function bindSplitTree(container, impact, entryId) {
     });
   };
   render();
+  return { addMember, getTree: () => tree };
 }
 
 /** Each shared impact's "details & edit" carries its split editor. */
@@ -2392,7 +2430,16 @@ function bindInlineSplits(data) {
   app.querySelectorAll("[data-inline-split]").forEach((container) => {
     if (!(container instanceof HTMLElement)) return;
     const impact = data.impacts.find((item) => item.id === container.dataset.inlineSplit);
-    if (impact?.shared?.split) bindSplitTree(container, impact, data.entry.id);
+    if (impact?.shared?.split) bindSplitTree(container, {
+      split: impact.shared.split,
+      members: impact.shared.members,
+      entryId: data.entry.id,
+      onSave: async (split) => {
+        await sendJson(`/api/v1/entries/${encodeURIComponent(data.entry.id)}/impacts/${encodeURIComponent(impact.id)}/shares`, "PUT", { split });
+        await refreshEntry(data.entry.id, { keepEditorFor: impact.id });
+        showToast("Split saved");
+      },
+    });
   });
 }
 
@@ -3019,19 +3066,19 @@ async function renderProgress() {
   });
 }
 
-function entryPickerField(name, label, id, title, placeholder = "search entries…") {
+function entryPickerField(name, label, id, title, placeholder = "search entries…", optional = false) {
   return `<div class="form-field entry-picker" data-entry-picker>
     <span>${escapeHtml(label)}</span>
     <div class="entry-picker-body">
       <input type="hidden" name="${name}" value="${escapeHtml(id)}">
-      <input type="search" data-entry-query value="${escapeHtml(title || id)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" ${id ? "" : "required"}>
+      <input type="search" data-entry-query value="${escapeHtml(title || id)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" ${id || optional ? "" : "required"}>
       <small class="dim mono" data-entry-id>${escapeHtml(id)}</small>
       <div class="entry-picker-results" data-entry-results></div>
     </div>
   </div>`;
 }
 
-function bindEntryPickers(root) {
+function bindEntryPickers(root, onChoose = null) {
   root.querySelectorAll("[data-entry-picker]").forEach((picker) => {
     const hidden = picker.querySelector('input[type="hidden"]');
     const query = picker.querySelector("[data-entry-query]");
@@ -3045,6 +3092,7 @@ function bindEntryPickers(root) {
       query.value = title || id;
       idLabel.textContent = id;
       results.innerHTML = "";
+      onChoose?.(id, title);
     };
     query.addEventListener("input", () => {
       hidden.value = query.value.trim();
@@ -3079,10 +3127,265 @@ function bindEntryPickers(root) {
   });
 }
 
+function splitEntries(node) {
+  return node.type === "member" ? [node.entry] : node.children.flatMap(splitEntries);
+}
+
+function defaultSourceSettings(link, weights) {
+  if (link?.settings) return link.settings;
+  const existing = link?.transform;
+  const remixWeight = weights.find(([kind]) => kind === "remix")[1];
+  const usesScalar = existing?.type === "scalar" || existing?.type === "scalar_with_overrides";
+  return {
+    transformation: "remix",
+    weight: existing?.type === "regional" ? 0 : usesScalar && existing.factor !== remixWeight ? existing.factor : null,
+    anchor_weights: Object.fromEntries((existing?.weights || []).map(({ anchor, weight }) => [anchor, weight])),
+  };
+}
+
+function sourcePercent(text, label) {
+  const input = text.trim().replace(/%$/, "").trim();
+  const percent = Number(input);
+  if (!input || !Number.isFinite(percent) || percent < 0 || percent > 100) {
+    throw new Error(`Enter 0–100% for ${label}.`);
+  }
+  return percent / 100;
+}
+
+function sourceCreditEditor(title, settings, weights, anchors) {
+  const section = document.createElement("section");
+  section.className = "derivation-credit";
+  const presets = new Map(weights);
+  const choices = weights.map(([kind, weight]) => [kind, `${kind[0].toUpperCase()}${kind.slice(1)} · ${formatPercent(weight)} credit`]);
+  const percentInput = (attribute, value) => `<span class="split-value"><input type="text" inputmode="decimal" ${attribute} value="${escapeHtml(value == null ? "" : Number((value * 100).toPrecision(9)))}"><span aria-hidden="true">%</span></span>`;
+  const anchorRow = (anchor, weight) => `<div class="derivation-anchor">
+    <select data-credit-anchor aria-label="Scoring anchor">${anchors.map((key) => `<option value="${escapeHtml(key)}" ${key === anchor ? "selected" : ""}>${escapeHtml(key)}</option>`).join("")}</select>
+    ${percentInput('data-anchor-credit aria-label="Anchor credit percent"', weight)}
+    <button type="button" class="chip-x" data-remove-anchor aria-label="Remove anchor credit">×</button>
+  </div>`;
+  section.innerHTML = `
+    <div class="derivation-credit-heading">
+      <span class="derivation-credit-name" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+      ${selectField({ credit_type: settings.transformation }, "credit_type", "Type", choices)}
+    </div>
+    <details class="raw-advanced"><summary>credit overrides</summary>
+      ${field("Credit at a 100% source share", percentInput("data-base-credit", settings.weight))}
+      <div data-anchor-credits>${Object.entries(settings.anchor_weights).map(([anchor, weight]) => anchorRow(anchor, weight)).join("")}</div>
+      ${anchors.length ? '<button type="button" class="link-button" data-add-anchor>add anchor override</button>' : ""}
+    </details>`;
+  const kind = section.querySelector('select[name="credit_type"]');
+  const base = section.querySelector("[data-base-credit]");
+  const anchorList = section.querySelector("[data-anchor-credits]");
+  const updateDefault = () => { base.placeholder = String(presets.get(kind.value) * 100); };
+  kind.addEventListener("change", updateDefault);
+  updateDefault();
+  section.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest("[data-remove-anchor]")) event.target.closest(".derivation-anchor")?.remove();
+    if (event.target.closest("[data-add-anchor]")) {
+      const used = new Set(Array.from(anchorList.querySelectorAll("[data-credit-anchor]"), (select) => select.value));
+      const anchor = anchors.find((key) => !used.has(key));
+      if (!anchor) return;
+      anchorList.insertAdjacentHTML("beforeend", anchorRow(anchor, presets.get(kind.value)));
+      anchorList.lastElementChild.querySelector("select").focus();
+    }
+  });
+  return {
+    section,
+    read: () => {
+      const overrides = new Map();
+      anchorList.querySelectorAll(".derivation-anchor").forEach((row) => {
+        const anchor = row.querySelector("[data-credit-anchor]").value;
+        if (overrides.has(anchor)) throw new Error(`Choose one ${anchor} override for ${title}.`);
+        overrides.set(anchor, sourcePercent(row.querySelector("[data-anchor-credit]").value, `${title} (${anchor})`));
+      });
+      return {
+        transformation: kind.value,
+        weight: base.value.trim() ? sourcePercent(base.value, `${title}'s default credit`) : null,
+        anchor_weights: Object.fromEntries(overrides),
+      };
+    },
+  };
+}
+
+async function openDerivationEditor(work, action) {
+  const data = currentEntryData;
+  if (!data || !work) return;
+  const path = `/api/v1/entries/${encodeURIComponent(work)}/derivations`;
+  action.disabled = true;
+  try {
+    const saved = await getJson(path);
+    if (currentEntryData !== data || !action.isConnected) return;
+    const host = action.closest(".relation-row, .section-actions") || action;
+    const links = new Map(saved.sources.map((row) => [row.source, row]));
+    const configs = new Map();
+    const selected = saved.sources.find((row) => row.id === action.dataset.id) || (saved.sources.length === 1 ? saved.sources[0] : null);
+    const hadSplit = saved.split.children.length > 0;
+    const markup = `<div class="derivation-editor">
+      ${work !== data.entry.id ? `<p class="derivation-work">Sources of ${escapeHtml(saved.title)}</p>` : ""}
+      <div data-source-settings></div>
+      <div class="card-split" data-derivation-split hidden></div>
+      <details class="raw-advanced" data-other-sources ${hadSplit ? "" : "open"}>
+        <summary>source links</summary>
+        <div data-other-source-list></div>
+      </details>
+      <div class="derivation-tools">
+        <details class="raw-advanced" data-standalone-picker ${!hadSplit && !saved.sources.length ? "open" : ""}>
+          <summary>add source</summary>
+          <div class="derivation-source-picker">${entryPickerField("standalone_source", "Source", "", "", "search entries…", true)}<button type="button" class="link-button" data-add-standalone>add</button></div>
+        </details>
+        <button type="button" class="link-button" data-enable-source-split>split source credit</button>
+        ${hadSplit ? "" : '<button type="button" class="link-button" data-cancel-source-split hidden>cancel split</button>'}
+      </div>
+    </div>`;
+    let controller;
+    let splitting = false;
+    let activeSource;
+    const editor = showEditor(host, `Source credit for ${saved.title}`, markup, async () => {
+      const split = controller?.getTree();
+      const ids = split ? splitEntries(split) : [];
+      const sources = ids.map((source) => ({
+        id: links.get(source)?.id || null,
+        source,
+        settings: { ...(configs.get(source)?.read() ?? defaultSourceSettings(links.get(source), saved.weights)), share: 0 },
+      }));
+      const assigned = new Set(ids);
+      for (const row of links.values()) {
+        if (row.settings?.share != null || assigned.has(row.source)) continue;
+        const config = configs.get(row.source);
+        const credit = config?.read();
+        const edited = credit && JSON.stringify(credit) !== config.original;
+        const settings = edited ? { ...credit, share: null }
+          : row.id ? row.settings
+            : { ...defaultSourceSettings(row, saved.weights), share: null };
+        sources.push({ id: row.id || null, source: row.source, settings });
+      }
+      await sendJson(path, "PUT", { revision: saved.revision, sources, split: ids.length ? split : null });
+      await refreshEntry(data.entry.id);
+      showToast(ids.length ? "Source split saved" : "Source credit saved");
+    }, null, { compact: true });
+    if (!editor) return;
+    editor.classList.add("relation-split-panel");
+    const settingsHost = editor.querySelector("[data-source-settings]");
+    const splitHost = editor.querySelector("[data-derivation-split]");
+    const outsidePanel = editor.querySelector("[data-other-sources]");
+    const outsideList = editor.querySelector("[data-other-source-list]");
+    const enableButton = editor.querySelector("[data-enable-source-split]");
+    const cancelButton = editor.querySelector("[data-cancel-source-split]");
+    const picker = editor.querySelector("[data-standalone-picker]");
+    const saveButton = editor.querySelector('button[type="submit"]');
+    const renderSources = (split = controller?.getTree()) => {
+      const assigned = new Set(split ? splitEntries(split) : []);
+      const shown = links.get(activeSource);
+      if (!assigned.has(activeSource) && (!shown || shown.settings?.share != null)) {
+        settingsHost.replaceChildren();
+        activeSource = undefined;
+      }
+      settingsHost.classList.toggle("single-source", links.size <= 1 && assigned.size <= 1);
+      const outside = [...links.values()].filter((row) => row.settings?.share == null && !assigned.has(row.source));
+      const visible = !splitting && outside.length === 1 && outside[0].source === activeSource && outside[0].id ? [] : outside;
+      outsidePanel.hidden = visible.length === 0;
+      outsidePanel.querySelector("summary").textContent = splitting ? "other source links" : "source links";
+      outsideList.innerHTML = visible.map((row) => `<div class="derivation-legacy-row">
+        <button type="button" class="link-button" data-edit-source-link="${escapeHtml(row.source)}">${escapeHtml(row.title)}</button>
+        <span class="source-weight">${transformMarkup(row.transform)}</span>
+        ${splitting ? `<button type="button" class="link-button" data-include-source="${escapeHtml(row.source)}">add to split</button>` : ""}
+        ${row.id ? "" : `<button type="button" class="chip-x" data-drop-source="${escapeHtml(row.source)}" aria-label="Remove source">×</button>`}
+      </div>`).join("");
+    };
+    const openCredit = (id, title, focus = true) => {
+      activeSource = id;
+      if (!configs.has(id)) {
+        const config = sourceCreditEditor(title, defaultSourceSettings(links.get(id), saved.weights), saved.weights, saved.anchors);
+        configs.set(id, { ...config, original: JSON.stringify(config.read()) });
+      }
+      settingsHost.replaceChildren(configs.get(id).section);
+      renderSources();
+      if (focus) settingsHost.querySelector("select")?.focus({ preventScroll: true });
+    };
+    const setSplitVisible = (visible) => {
+      splitting = visible;
+      splitHost.hidden = !visible;
+      enableButton.hidden = visible;
+      picker.hidden = visible;
+      if (cancelButton) cancelButton.hidden = !visible;
+      saveButton.textContent = visible ? "save split" : "save";
+    };
+    const startSplit = () => {
+      setSplitVisible(true);
+      controller = bindSplitTree(splitHost, {
+        split: saved.split,
+        members: [...links.values()].map((row) => ({ id: row.source, entry: { title: row.title } })),
+        entryId: null,
+        onSave: null,
+        sourceOptions: { work, onChange: renderSources, onEdit: openCredit },
+      });
+    };
+    enableButton.addEventListener("click", () => {
+      const row = links.get(activeSource);
+      startSplit();
+      if (row) controller.addMember(row.source, row.title, 1);
+      splitHost.querySelector("[data-share], [data-add]")?.focus();
+    });
+    cancelButton?.addEventListener("click", () => {
+      controller = undefined;
+      splitHost.replaceChildren();
+      setSplitVisible(false);
+      renderSources();
+      enableButton.focus();
+    });
+    outsideList.addEventListener("click", (event) => {
+      if (!(event.target instanceof HTMLElement)) return;
+      const { editSourceLink, includeSource, dropSource } = event.target.dataset;
+      const row = links.get(editSourceLink || includeSource || dropSource);
+      if (!row) return;
+      if (dropSource) {
+        links.delete(row.source);
+        configs.delete(row.source);
+        renderSources();
+        return;
+      }
+      if (includeSource) controller.addMember(row.source, row.title, controller.getTree().children.length ? 0 : 1);
+      openCredit(row.source, row.title);
+    });
+    const addStandalone = (id, title) => {
+      if (!id || id === work || links.has(id)) {
+        showToast("Choose a different entry to add as a source", "error");
+        return;
+      }
+      links.set(id, { source: id, title: title || id });
+      picker.querySelectorAll("input").forEach((input) => { input.value = ""; });
+      picker.querySelector("[data-entry-id]").textContent = "";
+      picker.open = false;
+      openCredit(id, title || id);
+    };
+    bindEntryPickers(picker, addStandalone);
+    const addEnteredSource = () => {
+      addStandalone(picker.querySelector('input[name="standalone_source"]').value.trim());
+    };
+    picker.querySelector("[data-add-standalone]").addEventListener("click", addEnteredSource);
+    picker.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.defaultPrevented || !event.target.matches("[data-entry-query]")) return;
+      event.preventDefault();
+      addEnteredSource();
+    });
+    if (hadSplit) startSplit();
+    else setSplitVisible(false);
+    if (selected) {
+      openCredit(selected.source, selected.title, Boolean(action.dataset.id));
+      if (hadSplit && selected.settings?.share == null) outsidePanel.open = true;
+    }
+    else renderSources();
+  } catch (error) {
+    if (error?.name !== "AbortError") showToast(error?.message || String(error), "error");
+  } finally {
+    action.disabled = false;
+  }
+}
+
 function relationKindFields(kind, fields) {
   if (kind === "contains") return rangeField(fields, "factor", "borrowed weight", "1");
   if (kind === "killed_by") return `${rangeField(fields, "potential", "lost potential")}${rangeField(fields, "effect", "actual effect")}`;
-  if (kind === "remix") return `<p class="form-note full">Fixed 0.2 scalar borrow — no extra parameters.</p>`;
   if (kind === "feature_music") return `<p class="form-note full">Fixed 0.2 on the Music anchor only — no extra parameters.</p>`;
   if (kind === "credit") return `${field("roles", `<input name="roles" type="text" value="${escapeHtml(fieldValue(fields, "roles"))}" placeholder="vocal+image/2" required list="role-names" autocomplete="off"><datalist id="role-names">${roleNames.map((name) => `<option value="${name}">`).join("")}</datalist>`, `from = contributor, to = work. Roles join with +, scale with * or /: ${roleNames.slice(0, 9).join(", ")}…`)}`;
   return `<p class="error full">Unknown relation kind.</p>`;
@@ -3401,7 +3704,7 @@ async function renderEntry(id, { quiet = false, keepEditorFor = null } = {}) {
         <p class="section-lead">Structure, lineage, credits, and influence. Open only the branch you need.</p>
         ${data.relations.length ? `<div class="relation-sections">${relationSectionsMarkup(data.relations)}</div>` : `<p class="empty">No relations yet.</p>`}
         <div class="related-slot"></div>
-        <div class="section-actions"><button class="button primary" type="button" data-action="add-relation">add relation</button></div>
+        <div class="section-actions"><button class="button primary" type="button" data-action="add-relation">add relation</button><button class="button" type="button" data-action="edit-sources">edit sources</button></div>
       </section>`;
     bindKindSelect(data);
     bindProfileCheck(data);

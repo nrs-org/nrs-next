@@ -819,6 +819,10 @@ fn scale_transform(transform: &mut Transform, factor: f32) {
     match transform {
         Transform::Scalar(c) => *c *= factor,
         Transform::Regional(map) => map.values_mut().for_each(|w| *w *= factor),
+        Transform::ScalarWithOverrides { factor: base, weights } => {
+            *base *= factor;
+            weights.values_mut().for_each(|w| *w *= factor);
+        }
         Transform::Transport(map) => map.values_mut().for_each(|w| *w *= factor),
     }
 }

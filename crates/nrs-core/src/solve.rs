@@ -86,6 +86,10 @@ fn transform_edges(
                 (a, a, f64::from(*w))
             })
             .collect(),
+        Transform::ScalarWithOverrides { factor, weights } => active_anchors
+            .iter()
+            .map(|&a| (a, a, f64::from(*weights.get(anchors.resolve(a)).unwrap_or(factor))))
+            .collect(),
         Transform::Transport(map) => map
             .iter()
             .map(|((src, dst), w)| (anchors.intern(dst), anchors.intern(src), f64::from(*w)))

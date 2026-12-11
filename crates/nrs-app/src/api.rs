@@ -1,6 +1,7 @@
 //! Versioned JSON API for the dependency-free browser client.
 
 mod adopt;
+mod derivations;
 mod media;
 mod names;
 mod lists;
@@ -9,6 +10,7 @@ mod progress;
 pub(crate) use adopt::{
     entry_adopt, entry_related, entry_related_add, store_discover, stores_search,
 };
+pub(crate) use derivations::{derivation_get, derivation_save};
 pub(crate) use media::{entry_media, music_grades, visual_grades};
 pub(crate) use names::{entry_names, entry_title_refresh, entry_title_set};
 pub(crate) use lists::{
@@ -1519,6 +1521,7 @@ fn impact_response(
 enum RelationTransform {
     Scalar { factor: f32 },
     Regional { weights: Vec<AnchorWeight> },
+    ScalarWithOverrides { factor: f32, weights: Vec<AnchorWeight> },
     Transport { routes: Vec<AnchorRoute> },
 }
 
@@ -1530,16 +1533,20 @@ struct AnchorRoute {
 }
 
 fn relation_transform(transform: &Transform) -> RelationTransform {
+    let anchor_weights = |weights: &std::collections::BTreeMap<nrs_core::AnchorId, f32>| {
+        weights.iter().map(|(anchor, weight)| AnchorWeight {
+            anchor: anchor.0.clone(),
+            weight: *weight,
+        }).collect()
+    };
     match transform {
         Transform::Scalar(factor) => RelationTransform::Scalar { factor: *factor },
         Transform::Regional(weights) => RelationTransform::Regional {
-            weights: weights
-                .iter()
-                .map(|(anchor, weight)| AnchorWeight {
-                    anchor: anchor.0.clone(),
-                    weight: *weight,
-                })
-                .collect(),
+            weights: anchor_weights(weights),
+        },
+        Transform::ScalarWithOverrides { factor, weights } => RelationTransform::ScalarWithOverrides {
+            factor: *factor,
+            weights: anchor_weights(weights),
         },
         Transform::Transport(routes) => RelationTransform::Transport {
             routes: routes
@@ -1574,8 +1581,8 @@ fn relation_presentation(kind: RelKind, is_from: bool) -> (&'static str, &'stati
         (RelKind::Contains, false) => ("structure", "Contained by"),
         (RelKind::Credit, true) => ("authorship", "Credited on"),
         (RelKind::Credit, false) => ("authorship", "Contributors"),
-        (RelKind::Remix, true) => ("lineage", "Remixed into"),
-        (RelKind::Remix, false) => ("lineage", "Remix of"),
+        (RelKind::DerivedFrom, true) => ("lineage", "Source for"),
+        (RelKind::DerivedFrom, false) => ("lineage", "Derived from"),
         (RelKind::FeatureMusic, true) => ("influence", "Features music"),
         (RelKind::FeatureMusic, false) => ("influence", "Featured in"),
         (RelKind::KilledBy, true) => ("influence", "Killed by"),
@@ -1587,7 +1594,7 @@ fn relation_kind(kind: RelKind) -> &'static str {
     match kind {
         RelKind::Contains => "contains",
         RelKind::Credit => "credit",
-        RelKind::Remix => "remix",
+        RelKind::DerivedFrom => "derived_from",
         RelKind::FeatureMusic => "feature_music",
         RelKind::KilledBy => "killed_by",
     }
@@ -2823,7 +2830,7 @@ fn relation_params(
         (RelKind::Contains, Transform::Scalar(factor)) => {
             Some(json!({ "factor": factor.to_string() }))
         }
-        (RelKind::Remix | RelKind::FeatureMusic, _) => Some(json!({})),
+        (RelKind::DerivedFrom | RelKind::FeatureMusic, _) => Some(json!({})),
         // `killed_by` scales by potential × effect only, so the product is
         // all a transform keeps: shown as the potential, at full effect.
         (RelKind::KilledBy, Transform::Regional(map)) => {
@@ -3531,15 +3538,83 @@ mod tests {
     }
 
     #[test]
-    fn remix_api_direction_matches_legacy_source_to_derived_edges() {
+    fn derivation_api_direction_matches_legacy_source_to_derived_edges() {
         assert_eq!(
-            relation_presentation(RelKind::Remix, true),
-            ("lineage", "Remixed into")
+            relation_presentation(RelKind::DerivedFrom, true),
+            ("lineage", "Source for")
         );
         assert_eq!(
-            relation_presentation(RelKind::Remix, false),
-            ("lineage", "Remix of")
+            relation_presentation(RelKind::DerivedFrom, false),
+            ("lineage", "Derived from")
         );
+    }
+
+    #[tokio::test]
+    async fn derivation_sources_preserve_legacy_weights_and_save_a_shared_budget() {
+        let (state, a, b, _) = test_state();
+        let (c, d, legacy_id, second_id) = {
+            let mut store = state.store.as_ref().unwrap().lock().unwrap();
+            store.upsert_anchor(&nrs_core::AnchorId("music".into()), "Music", None).unwrap();
+            let c = store.add_entry("none", "c", Some("C")).unwrap();
+            let d = store.add_entry("none", "d", Some("D")).unwrap();
+            let legacy_id = store.add_relation(RelKind::DerivedFrom, &c, &EntryId(a.clone()), &Transform::Scalar(0.14)).unwrap();
+            let second_id = store.add_relation(RelKind::DerivedFrom, &EntryId(b.clone()), &EntryId(a.clone()), &Transform::Scalar(0.2)).unwrap();
+            (c, d, legacy_id, second_id)
+        };
+        let read = || derivation_get(State(state.clone()), Path(a.clone()));
+        let loaded = serde_json::to_value(read().await.unwrap().0).unwrap();
+        assert_eq!(loaded["sources"][0]["settings"], Value::Null);
+        let update = |d_share| json!({
+            "revision": loaded["revision"],
+            "sources": [
+                { "id": legacy_id, "source": c },
+                { "id": second_id, "source": b, "settings": {
+                    "transformation": "adaptation", "share": 0.5, "anchor_weights": {"music": 0.5}
+                } },
+                { "source": d, "settings": { "transformation": "inspiration", "share": d_share } }
+            ]
+        });
+        let save = |body| derivation_save(State(state.clone()), Path(a.clone()), Json(serde_json::from_value(body).unwrap()));
+        assert_eq!(save(update(0.6)).await.err().unwrap().0, StatusCode::BAD_REQUEST);
+        assert_eq!(serde_json::to_value(read().await.unwrap().0).unwrap(), loaded);
+        let independent_settings = json!({ "transformation": "remix", "share": null, "weight": 0.14 });
+        let standalone = json!({
+            "revision": loaded["revision"],
+            "sources": [
+                {"id": legacy_id, "source": c, "settings": independent_settings},
+                {"id": second_id, "source": b}
+            ]
+        });
+        assert!(save(standalone).await.is_ok());
+        let without_split = serde_json::to_value(read().await.unwrap().0).unwrap();
+        assert_eq!(without_split["split"]["children"], json!([]));
+        assert_eq!(without_split["sources"][0]["settings"]["transformation"], "remix");
+        assert_eq!(without_split["sources"][0]["settings"]["share"], Value::Null);
+        let mut nested = update(0.1);
+        nested["revision"] = without_split["revision"].clone();
+        nested["sources"][0]["settings"] = independent_settings;
+        nested["split"] = json!({
+            "type": "group", "rule": "explicit", "children": [
+                {"type": "group", "rule": "weighted", "label": "Novel inspirations", "share": 0.75, "children": [
+                    {"type": "member", "entry": b, "weight": 2.0},
+                    {"type": "member", "entry": d, "weight": 1.0}
+                ]}
+            ]
+        });
+        assert!(save(nested.clone()).await.is_ok());
+        assert_eq!(save(nested).await.err().unwrap().0, StatusCode::CONFLICT);
+        let reopened = serde_json::to_value(read().await.unwrap().0).unwrap();
+        assert_eq!(reopened["split"]["children"][0]["label"], "Novel inspirations");
+        assert_eq!(reopened["sources"][1]["settings"]["share"], 0.5);
+        assert_eq!(reopened["sources"][2]["settings"]["share"], 0.25);
+        let store = state.store.as_ref().unwrap().lock().unwrap();
+        let rows = store.relations_for_entry(&EntryId(a)).unwrap();
+        assert_eq!(rows[0].transform, Transform::Scalar(0.14));
+        assert_eq!(rows[1].transform, Transform::ScalarWithOverrides {
+            factor: 0.05,
+            weights: [(nrs_core::AnchorId("music".into()), 0.25)].into(),
+        });
+        assert_eq!(rows[2].transform, Transform::Scalar(0.005));
     }
 
     fn ranked(entries: &[(&str, &str, &str)], q: &str) -> Vec<String> {

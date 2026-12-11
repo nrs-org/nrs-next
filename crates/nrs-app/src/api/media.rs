@@ -339,10 +339,10 @@ pub(crate) async fn music_grades(
                 } else {
                     &rel.from.0
                 };
-                if rel.kind == RelKind::Remix {
+                if rel.kind == RelKind::DerivedFrom {
                     shared_labels
                         .entry(other.clone())
-                        .or_insert_with(|| "Remix".to_owned());
+                        .or_insert_with(|| "Lineage".to_owned());
                 }
                 // Tracks linked to the same anime / franchise / album / artist.
                 if matches!(

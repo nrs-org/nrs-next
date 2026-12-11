@@ -1143,7 +1143,7 @@ mod tests {
 
     fn remix(from: &str, to: &str, w: f32) -> Relation {
         Relation {
-            kind: RelKind::Remix,
+            kind: RelKind::DerivedFrom,
             from: EntryId(from.into()),
             to: EntryId(to.into()),
             transform: Transform::Scalar(w),

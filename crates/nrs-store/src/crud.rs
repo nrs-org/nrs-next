@@ -1,7 +1,7 @@
 //! Mutations, each atomic with its `event` row append (INFRA.md §6): the
 //! data write and the audit entry commit together or not at all.
 
-use rusqlite::{params, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::Serialize;
 use ulid::Ulid;
 
@@ -13,7 +13,7 @@ use nrs_core::{
 use crate::error::{Result, StoreError};
 use crate::event::EventKind;
 use crate::relkind::{rel_kind_from_str, rel_kind_to_str};
-use crate::{Store, StoredParams, DEFAULT_MEDIUM};
+use crate::{SplitNode, Store, StoredParams, DEFAULT_MEDIUM};
 
 fn now_ts() -> i64 {
     time::OffsetDateTime::now_utc().unix_timestamp()
@@ -124,6 +124,17 @@ pub struct EntryRelation {
     pub to: EntryId,
     pub transform: Transform,
     pub dah_params: Option<String>,
+}
+
+impl EntryRelation {
+    fn relation(&self) -> Relation {
+        Relation {
+            kind: self.kind,
+            from: self.from.clone(),
+            to: self.to.clone(),
+            transform: self.transform.clone(),
+        }
+    }
 }
 
 impl Store {
@@ -575,7 +586,11 @@ impl Store {
     /// both directions (an entry can be a `Contains` parent or child,
     /// a `killed_by` source or target, ...).
     pub fn relations_for_entry(&self, entry: &EntryId) -> Result<Vec<EntryRelation>> {
-        let mut stmt = self.conn.prepare(
+        Self::read_entry_relations(&self.conn, entry)
+    }
+
+    fn read_entry_relations(conn: &Connection, entry: &EntryId) -> Result<Vec<EntryRelation>> {
+        let mut stmt = conn.prepare(
             "SELECT id, kind, from_e, to_e, transform, dah_params FROM relation \
              WHERE from_e = ?1 OR to_e = ?1 ORDER BY rowid",
         )?;
@@ -601,6 +616,94 @@ impl Store {
             });
         }
         Ok(out)
+    }
+
+    pub fn derivation_split(&self, work: &EntryId) -> Result<Option<SplitNode>> {
+        Self::read_derivation_split(&self.conn, work)
+    }
+
+    fn read_derivation_split(conn: &Connection, work: &EntryId) -> Result<Option<SplitNode>> {
+        let tree: Option<String> = conn.query_row(
+            "SELECT tree FROM derivation_split WHERE work = ?1",
+            params![work.0],
+            |row| row.get(0),
+        ).optional()?;
+        tree.map(|tree| serde_json::from_str(&tree)).transpose().map_err(Into::into)
+    }
+
+    /// Replaces a work's source links and split together. Empty ids represent new links.
+    /// Returns false when any source changed since the editor loaded it.
+    pub fn save_derivation_sources(
+        &mut self,
+        work: &EntryId,
+        expected: &[EntryRelation],
+        expected_split: Option<&SplitNode>,
+        sources: &[EntryRelation],
+        split: Option<&SplitNode>,
+    ) -> Result<bool> {
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let existing: Vec<_> = Self::read_entry_relations(&tx, work)?
+            .into_iter()
+            .filter(|row| row.kind == RelKind::DerivedFrom && row.to == *work)
+            .collect();
+        if existing != expected || Self::read_derivation_split(&tx, work)?.as_ref() != expected_split {
+            return Ok(false);
+        }
+        for source in sources {
+            if source.kind != RelKind::DerivedFrom || source.to != *work || source.from == *work {
+                return Err(StoreError::Invalid("invalid derivation source".into()));
+            }
+            let before = if source.id.is_empty() {
+                None
+            } else {
+                Some(existing.iter().find(|old| old.id == source.id).ok_or_else(|| {
+                    StoreError::Invalid("relation is not a source of this work".into())
+                })?)
+            };
+            if before == Some(source) {
+                continue;
+            }
+            let id = before.map(|row| row.id.clone()).unwrap_or_else(new_id);
+            let after = source.relation();
+            tx.execute(
+                "INSERT INTO relation (id, kind, from_e, to_e, transform, dah_params) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO UPDATE SET \
+                 kind = excluded.kind, from_e = excluded.from_e, to_e = excluded.to_e, \
+                 transform = excluded.transform, dah_params = excluded.dah_params",
+                params![id, rel_kind_to_str(source.kind), source.from.0, work.0,
+                    serde_json::to_string(&source.transform)?, source.dah_params],
+            )?;
+            append_event(
+                &tx,
+                if before.is_some() { EventKind::RelationEdit } else { EventKind::RelationAdd },
+                Some(&id),
+                to_json(before.map(EntryRelation::relation).as_ref())?.as_deref(),
+                to_json(Some(&after))?.as_deref(),
+                None,
+            )?;
+        }
+        for old in existing.iter().filter(|old| !sources.iter().any(|row| old.id == row.id)) {
+            tx.execute("DELETE FROM relation WHERE id = ?1", params![old.id])?;
+            append_event(
+                &tx,
+                EventKind::RelationDelete,
+                Some(&old.id),
+                to_json(Some(&old.relation()))?.as_deref(),
+                None,
+                None,
+            )?;
+        }
+        if let Some(split) = split {
+            tx.execute(
+                "INSERT INTO derivation_split (work, tree) VALUES (?1, ?2) \
+                 ON CONFLICT(work) DO UPDATE SET tree = excluded.tree",
+                params![work.0, serde_json::to_string(split)?],
+            )?;
+        } else if expected_split.is_some() {
+            tx.execute("DELETE FROM derivation_split WHERE work = ?1", params![work.0])?;
+        }
+        tx.commit()?;
+        Ok(true)
     }
 
     pub fn delete_relation(&mut self, id: &str) -> Result<()> {

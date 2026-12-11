@@ -85,12 +85,16 @@ fn portions(rule: SplitRule, children: &[SplitNode]) -> Vec<f64> {
 
 /// The flat member shares a tree stands for, in tree order.
 pub fn flatten(root: &SplitNode) -> Vec<ImpactMember> {
-    fn walk(node: &SplitNode, amount: f64, out: &mut Vec<ImpactMember>) {
+    flatten_shares(root).into_iter().map(|(contributor, amount)| ImpactMember {
+        contributor,
+        factor: amount as f32,
+    }).collect()
+}
+
+pub fn flatten_shares(root: &SplitNode) -> Vec<(EntryId, f64)> {
+    fn walk(node: &SplitNode, amount: f64, out: &mut Vec<(EntryId, f64)>) {
         match node {
-            SplitNode::Member { entry, .. } => out.push(ImpactMember {
-                contributor: entry.clone(),
-                factor: amount as f32,
-            }),
+            SplitNode::Member { entry, .. } => out.push((entry.clone(), amount)),
             SplitNode::Group { rule, children, .. } => {
                 for (child, portion) in children.iter().zip(portions(*rule, children)) {
                     walk(child, amount * portion, out);

@@ -90,7 +90,10 @@ pub enum RelKind {
     /// they're credited on. Same borrow mechanics as `Contains`, but not
     /// structural containment.
     Credit,
-    Remix,
+    /// A source borrowing from a work derived from it. The edge points
+    /// from source to derivative, as required by the borrowing solver.
+    #[cfg_attr(feature = "serde", serde(alias = "Remix"))]
+    DerivedFrom,
     FeatureMusic,
     KilledBy,
 }
@@ -102,6 +105,10 @@ pub enum RelKind {
 pub enum Transform {
     Scalar(f32),
     Regional(BTreeMap<AnchorId, f32>),
+    ScalarWithOverrides {
+        factor: f32,
+        weights: BTreeMap<AnchorId, f32>,
+    },
     // JSON object keys must be strings, so a `BTreeMap<(AnchorId, AnchorId),
     // f32>` can't derive directly (serde_json errors at the first non-empty
     // map). Represented on the wire as a list of `(a, b, k)` triples instead.

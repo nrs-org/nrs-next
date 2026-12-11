@@ -137,7 +137,7 @@ impl Store {
         Ok(relations)
     }
 
-    fn load_palette(&self) -> Result<Palette> {
+    pub fn list_anchors(&self) -> Result<Vec<Anchor>> {
         let mut stmt = self
             .conn
             .prepare("SELECT id, label, family FROM anchor ORDER BY id")?;
@@ -148,8 +148,11 @@ impl Store {
                 family: row.get(2)?,
             })
         })?;
-        let anchors = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+        rows.collect::<std::result::Result<Vec<_>, _>>().map_err(Into::into)
+    }
 
+    fn load_palette(&self) -> Result<Palette> {
+        let anchors = self.list_anchors()?;
         let mut stmt = self.conn.prepare("SELECT a, b, k FROM kfeat")?;
         let rows = stmt.query_map([], |row| {
             let a: String = row.get(0)?;

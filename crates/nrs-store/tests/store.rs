@@ -221,7 +221,7 @@ fn every_relkind_round_trips_through_its_text_column() {
     for kind in [
         RelKind::Contains,
         RelKind::Credit,
-        RelKind::Remix,
+        RelKind::DerivedFrom,
         RelKind::FeatureMusic,
         RelKind::KilledBy,
     ] {
@@ -236,7 +236,7 @@ fn every_relkind_round_trips_through_its_text_column() {
     for kind in [
         RelKind::Contains,
         RelKind::Credit,
-        RelKind::Remix,
+        RelKind::DerivedFrom,
         RelKind::FeatureMusic,
         RelKind::KilledBy,
     ] {

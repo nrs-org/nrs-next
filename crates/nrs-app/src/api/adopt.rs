@@ -456,7 +456,7 @@ async fn suggestions_for(
         .filter_map(|(suggestion, target)| {
             let kind = match suggestion.kind.as_str() {
                 "contains" => RelKind::Contains,
-                "remix" => RelKind::Remix,
+                "remix" => RelKind::DerivedFrom,
                 "feature_music" => RelKind::FeatureMusic,
                 "killed_by" => RelKind::KilledBy,
                 _ => return None,

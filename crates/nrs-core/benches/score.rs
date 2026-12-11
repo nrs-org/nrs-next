@@ -86,13 +86,13 @@ fn generate_snapshot(n_leaf_entries: usize) -> Snapshot {
             if l > 0 && l % 5 == 0 {
                 let prev_id = EntryId(format!("E{}", idx - 1));
                 relations.push(Relation {
-                    kind: RelKind::Remix,
+                    kind: RelKind::DerivedFrom,
                     from: entry_id.clone(),
                     to: prev_id.clone(),
                     transform: Transform::Scalar(0.2),
                 });
                 relations.push(Relation {
-                    kind: RelKind::Remix,
+                    kind: RelKind::DerivedFrom,
                     from: prev_id,
                     to: entry_id,
                     transform: Transform::Scalar(0.2),
