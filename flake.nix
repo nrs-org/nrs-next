@@ -15,7 +15,7 @@
   inputs.yt-dlp-src = { url = "github:yt-dlp/yt-dlp"; flake = false; };
   inputs.ytmusicapi-src = { url = "github:sigma67/ytmusicapi"; flake = false; };
   inputs.yt-dlp-ejs-whl = {
-    url = "https://files.pythonhosted.org/packages/py3/y/yt-dlp-ejs/yt_dlp_ejs-0.8.0-py3-none-any.whl";
+    url = "https://files.pythonhosted.org/packages/py3/y/yt-dlp-ejs/yt_dlp_ejs-0.9.0-py3-none-any.whl";
     flake = false;
   };
 

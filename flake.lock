@@ -60,23 +60,23 @@
     "yt-dlp-ejs-whl": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-beO5uEiaZI35ZrLHx3k0wqW+VIqk11UulCjgEmyPoCs=",
+        "narHash": "sha256-FcfBGtl6F39LtEgfePK8KP+lklV2c0PjnwEW48L8J2s=",
         "type": "file",
-        "url": "https://files.pythonhosted.org/packages/py3/y/yt-dlp-ejs/yt_dlp_ejs-0.8.0-py3-none-any.whl"
+        "url": "https://files.pythonhosted.org/packages/py3/y/yt-dlp-ejs/yt_dlp_ejs-0.9.0-py3-none-any.whl"
       },
       "original": {
         "type": "file",
-        "url": "https://files.pythonhosted.org/packages/py3/y/yt-dlp-ejs/yt_dlp_ejs-0.8.0-py3-none-any.whl"
+        "url": "https://files.pythonhosted.org/packages/py3/y/yt-dlp-ejs/yt_dlp_ejs-0.9.0-py3-none-any.whl"
       }
     },
     "yt-dlp-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1791666952,
-        "narHash": "sha256-BiCa0iQA4jLZxBxOxGpcuCXH13cSt+2iOFqCeLlwI3k=",
+        "lastModified": 1797035241,
+        "narHash": "sha256-YOKaG57qMnNF/yqgCriItz1HfpdYXkMBlRcuDNMMXik=",
         "owner": "yt-dlp",
         "repo": "yt-dlp",
-        "rev": "897341241f2bfb2439fe0367f4c7c9ccd29a3828",
+        "rev": "c404ebb1d95c121005dccef65b551abe3b785cca",
         "type": "github"
       },
       "original": {
@@ -88,11 +88,11 @@
     "ytmusicapi-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1791799450,
-        "narHash": "sha256-aSjaCSdY0nnjqXPGe6KwI9hTIByvaCjjOWkcyq62I8E=",
+        "lastModified": 1795593679,
+        "narHash": "sha256-coedw0vWdWVJp3FiXwFE77mn0lUiJt8ynszXCbV+4Uw=",
         "owner": "sigma67",
         "repo": "ytmusicapi",
-        "rev": "4da34b68e68d33356860fbf5d4f0245655969b08",
+        "rev": "28e00ddc0fffb69d65656d18af35845d656b3096",
         "type": "github"
       },
       "original": {
