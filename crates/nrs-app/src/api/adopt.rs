@@ -21,6 +21,7 @@ use nrs_entry_store::{
 };
 use serde::{Deserialize, Serialize};
 
+use super::derivations::preset_link;
 use super::{api_error, store_error, ApiError, ApiResult, MutationResponse};
 use crate::{build_relation, dah_params_json, kind_from_store, AppState, TrackedStore};
 
@@ -639,6 +640,20 @@ struct RelatedPick {
     store_id: String,
     kind: String,
     direction: Direction,
+    /// A derivation link's type ("cover", "adaptation", ...). Defaults to
+    /// the store's own relation kind when it names one, else "remix".
+    #[serde(default)]
+    transformation: Option<String>,
+}
+
+/// The derivation type a store suggestion implies: musiclib's evidence
+/// names its relation ("musiclib cover").
+fn suggested_transformation(evidence: &str) -> &'static str {
+    match evidence.rsplit(' ').next() {
+        Some("cover") => "cover",
+        Some("arrangement") => "arrangement",
+        _ => "remix",
+    }
 }
 
 #[derive(Serialize)]
@@ -669,6 +684,7 @@ pub(crate) async fn entry_related_add(
                         && s.kind_name == pick.kind
                         && s.direction == pick.direction
                 })
+                .map(|suggestion| (suggestion, pick.transformation.as_deref()))
                 .ok_or_else(|| {
                     api_error(
                         StatusCode::BAD_REQUEST,
@@ -681,7 +697,7 @@ pub(crate) async fn entry_related_add(
     let mut store = locked_store(&state)?;
     let mut entries_added = 0;
     let mut relations_added = 0;
-    for suggestion in picked {
+    for (suggestion, transformation) in picked {
         let (target, new) = bind_summary(&mut store, &suggestion.target)?;
         entries_added += usize::from(new);
         let relations = store
@@ -696,8 +712,21 @@ pub(crate) async fn entry_related_add(
             ("from_entry".to_string(), from.0.clone()),
             ("to_entry".to_string(), to.0.clone()),
         ]);
-        let relation = build_relation(&suggestion.kind_name, from, to, &fields)
+        let mut relation = build_relation(&suggestion.kind_name, from, to, &fields)
             .map_err(|error| api_error(StatusCode::BAD_REQUEST, error))?;
+        let mut params = dah_params_json(&fields);
+        if relation.kind == RelKind::DerivedFrom {
+            let kind =
+                transformation.unwrap_or_else(|| suggested_transformation(&suggestion.evidence));
+            let (transform, settings) = preset_link(kind).ok_or_else(|| {
+                api_error(
+                    StatusCode::BAD_REQUEST,
+                    format!("unknown derivation type {kind}"),
+                )
+            })?;
+            relation.transform = transform;
+            params = settings;
+        }
         let relation_id = store
             .add_relation(
                 relation.kind,
@@ -706,7 +735,7 @@ pub(crate) async fn entry_related_add(
                 &relation.transform,
             )
             .map_err(|error| store_error("add relation", error))?;
-        if let Err(error) = store.set_relation_dah(&relation_id, &dah_params_json(&fields)) {
+        if let Err(error) = store.set_relation_dah(&relation_id, &params) {
             let _ = store.delete_relation(&relation_id);
             return Err(store_error("save relation metadata", error));
         }
@@ -968,6 +997,7 @@ mod tests {
                         store_id: "2".into(),
                         kind: "contains".into(),
                         direction: Direction::Incoming,
+                        transformation: None,
                     }],
                 }),
             )
@@ -1020,6 +1050,7 @@ mod tests {
                     store_id: "3".into(),
                     kind: "contains".into(),
                     direction: Direction::Incoming,
+                    transformation: None,
                 }],
             }),
         )
@@ -1044,6 +1075,7 @@ mod tests {
                     store_id: "2".into(),
                     kind: "contains".into(),
                     direction: Direction::Outgoing,
+                    transformation: None,
                 }],
             }),
         )
@@ -1078,5 +1110,13 @@ mod tests {
         assert_eq!(response.total, 2);
         // The unreachable anime store is reported, not fatal.
         assert_eq!(response.errors.len(), 1);
+    }
+
+    #[test]
+    fn derivation_type_follows_store_evidence() {
+        assert_eq!(suggested_transformation("musiclib cover"), "cover");
+        assert_eq!(suggested_transformation("musiclib arrangement"), "arrangement");
+        assert_eq!(suggested_transformation("musiclib remix"), "remix");
+        assert_eq!(suggested_transformation("something else"), "remix");
     }
 }

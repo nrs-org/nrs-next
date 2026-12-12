@@ -19,6 +19,7 @@ type ApiErr = (StatusCode, Json<ApiError>);
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum DerivationType {
+    Cover,
     Remix,
     Arrangement,
     Adaptation,
@@ -26,7 +27,8 @@ enum DerivationType {
 }
 
 impl DerivationType {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
+        Self::Cover,
         Self::Remix,
         Self::Arrangement,
         Self::Adaptation,
@@ -35,12 +37,30 @@ impl DerivationType {
 
     fn default_weight(self) -> f32 {
         match self {
+            Self::Cover => 0.30,
             Self::Remix => 0.20,
             Self::Arrangement => 0.15,
             Self::Adaptation => 0.10,
             Self::Inspiration => 0.02,
         }
     }
+}
+
+/// A standalone derivation link of `transformation` (e.g. "cover") at its
+/// preset weight: the transform and the `dah_params` the editor reads.
+pub(crate) fn preset_link(transformation: &str) -> Option<(Transform, String)> {
+    let kind: DerivationType =
+        serde_json::from_value(serde_json::Value::from(transformation)).ok()?;
+    let settings = Settings {
+        transformation: kind,
+        share: None,
+        weight: None,
+        anchor_weights: BTreeMap::new(),
+    };
+    Some((
+        Transform::Scalar(kind.default_weight()),
+        serde_json::to_string(&settings).ok()?,
+    ))
 }
 
 #[derive(Deserialize, Serialize)]

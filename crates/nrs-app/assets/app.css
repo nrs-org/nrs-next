@@ -695,6 +695,7 @@ input[type="range"] { accent-color: var(--brass); }
 /* Shared impacts: one impact split between entries (see bindSplitEditor). */
 .share-pill { display: inline-flex; gap: .3rem; align-items: center; margin-left: .5rem; padding: .05rem .45rem; border: 1px solid var(--ink-600); border-radius: 999px; color: var(--bone-300); font-size: .68rem; font-weight: 500; letter-spacing: .02em; vertical-align: middle; }
 .share-pill .mono { color: var(--brass); }
+.share-pill.unassigned { border-style: dashed; color: var(--bone-500, var(--bone-300)); }
 .split-bar { position: relative; height: .7rem; border-radius: 999px; overflow: hidden; background: repeating-linear-gradient(135deg, var(--ink-800) 0 6px, var(--ink-700) 6px 12px); }
 .split-bar.editable { height: 1.6rem; overflow: visible; border-radius: .4rem; margin: .35rem 0 .2rem; }
 .split-seg { position: absolute; top: 0; bottom: 0; opacity: .85; }

@@ -886,7 +886,7 @@ function impactCard(impact) {
     <article class="impact-card" data-category="${escapeHtml(impact.category)}" data-impact-kind="${escapeHtml(impact.kind || "")}">
       <div class="card-head"><div class="category-badge">${escapeHtml(impact.category)}</div>
         <div class="card-copy">
-          <h3 class="impact-title">${escapeHtml(impact.title)}${impact.shared ? `<span class="share-pill" title="shared between ${impact.shared.members.length} entries">shared <span class="mono">${Number(impact.contributor_share ?? 0).toFixed(2)}</span></span>` : ""}${impact.needs_review ? '<span class="review-flag">needs review</span>' : ""}</h3>
+          <h3 class="impact-title">${escapeHtml(impact.title)}${impact.shared ? `<span class="share-pill" title="shared between ${impact.shared.members.length} entries">shared <span class="mono">${Number(impact.contributor_share ?? 0).toFixed(2)}</span></span>${impact.shared.total < .9995 ? `<span class="share-pill unassigned" title="this part of the impact counts for no entry">unassigned <span class="mono">${formatShare(1 - impact.shared.total)}</span></span>` : ""}` : ""}${impact.needs_review ? '<span class="review-flag">needs review</span>' : ""}</h3>
           <p class="impact-description">${escapeHtml(impact.description)}</p>
           <div class="chips">${anchorChips(impact.anchors)}</div>
           ${sourceMarkup}
@@ -2168,7 +2168,7 @@ function bindSplitTree(container, { split, members, entryId, onSave, sourceOptio
       <div class="split-tools">
         <span class="split-add"><input type="search" data-add placeholder="${sourceOptions ? "add a source…" : "add an entry…"}" autocomplete="off"><span class="split-results" data-results></span></span>
         ${showSplit ? `<button class="link-button" type="button" data-group-selected ${selected.size ? "" : "disabled"}>group selected</button>` : ""}
-        ${showSplit && group.rule === "explicit" ? `${!sourceOptions || group.children.length > 1 ? '<button class="link-button" type="button" data-split-even>split evenly</button>' : ""}<button class="link-button" type="button" data-split-normalize>${sourceOptions ? "fill to 100%" : "normalize to 1"}</button>` : ""}
+        ${showSplit && group.rule === "explicit" ? `${!sourceOptions || group.children.length > 1 ? '<button class="link-button" type="button" data-split-even>split evenly</button>' : ""}<button class="link-button" type="button" data-split-normalize>${sourceOptions ? "fill to 100%" : "normalize to 1"}</button>${!sourceOptions && assigned < .9995 && group.children.some((child) => child.type === "member" && child.entry === entryId) ? '<button class="link-button" type="button" data-split-give-rest title="add the unassigned rest to this entry\'s share">give rest to this entry</button>' : ""}` : ""}
       </div>
       <div class="split-footer">
         <span class="split-total" data-split-total>${showSplit && group.rule === "explicit" ? `assigned <span class="mono">${amountText(assigned)}</span>${assigned < .9995 ? ` · unassigned <span class="mono">${amountText(1 - assigned)}</span>` : ""}` : ""}</span>
@@ -2332,6 +2332,13 @@ function bindSplitTree(container, { split, members, entryId, onSave, sourceOptio
     container.querySelector("[data-split-even]")?.addEventListener("click", () => {
       const assigned = splitPortions(group).reduce((a, b) => a + b, 0);
       group.children.forEach((child) => child.share = assigned / group.children.length);
+      render();
+    });
+    container.querySelector("[data-split-give-rest]")?.addEventListener("click", () => {
+      const rest = 1 - splitPortions(group).reduce((a, b) => a + b, 0);
+      const own = group.children.find((child) => child.type === "member" && child.entry === entryId);
+      if (!own || rest <= 0) return;
+      own.share = (Number(own.share) || 0) + rest;
       render();
     });
     container.querySelector("[data-split-normalize]")?.addEventListener("click", () => {
@@ -3250,6 +3257,10 @@ async function openDerivationEditor(work, action) {
         settings: { ...(configs.get(source)?.read() ?? defaultSourceSettings(links.get(source), saved.weights)), share: 0 },
       }));
       const assigned = new Set(ids);
+      const dropped = [...links.values()].filter((row) => row.id && row.settings?.share != null && !assigned.has(row.source));
+      if (dropped.length && !confirm(`Delete the source link${dropped.length > 1 ? "s" : ""} for ${dropped.map((row) => row.title).join(", ")}? ${dropped.length > 1 ? "They were" : "It was"} removed from the split.`)) {
+        throw new Error("save cancelled: put the source back into the split to keep its link");
+      }
       for (const row of links.values()) {
         if (row.settings?.share != null || assigned.has(row.source)) continue;
         const config = configs.get(row.source);
