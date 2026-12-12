@@ -201,6 +201,21 @@ def lastfm_backfill(job):
         raise RuntimeError(f"lastfm-backfill.py exited with {result.returncode}")
 
 
+def edge_sync(job):
+    # Applies the edits made on the musiclib edge server (the always-on
+    # player on the VPS) and sends it a fresh copy of the library; see
+    # scripts/edge-sync.py for its configuration.
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/edge-sync.py")],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    lines = result.stdout.splitlines()
+    if result.returncode == 3:
+        raise Skipped(lines[-1] if lines else "no edge configured")
+    for line in lines:
+        log(job, line)
+    if result.returncode:
+        raise RuntimeError(f"edge-sync.py exited with {result.returncode}")
+
+
 def discogs_sync(job):
     # Streams the latest monthly Discogs CC0 XML dump straight into a
     # zstd-compressed SQLite mirror and notifies the local server to reload.
@@ -260,6 +275,7 @@ JOBS = {
     "list-sync": ("30 7 * * *", list_sync),
     "lastfm-backfill": ("20 * * * *", lastfm_backfill),
     "discogs-sync": ("0 4 3 * *", discogs_sync),
+    "edge-sync": ("40 * * * *", edge_sync),
 }
 
 
