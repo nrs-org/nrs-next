@@ -96,6 +96,32 @@ fn legacy_box(anchor: &str) -> Option<(&'static str, f32, &'static str, f32)> {
     Some((b, w, g, gw))
 }
 
+/// Anchors split out of a legacy box after its box-default anchor took the
+/// box's slot, as `(box default, descendant)`. Formulas that still work in
+/// the 11-slot legacy space (credit roles, `killed_by`) give each
+/// descendant its box default's weight via [`extend_to_descendants`].
+fn box_descendants() -> [(AnchorId, AnchorId); 7] {
+    [
+        (comedy(), hype()),
+        (comedy(), meme()),
+        (tragedy(), wistful()),
+        (heartwarming(), waifu()),
+        (heartwarming(), hooked()),
+        (additional(), worldview()),
+        (additional(), gateway()),
+    ]
+}
+
+/// Gives every descendant anchor missing from `map` its box default's
+/// weight (see [`box_descendants`]).
+pub fn extend_to_descendants(map: &mut std::collections::BTreeMap<AnchorId, f32>) {
+    for (parent, child) in box_descendants() {
+        if let Some(&weight) = map.get(&parent) {
+            map.entry(child).or_insert(weight);
+        }
+    }
+}
+
 /// Every palette anchor.
 pub fn all() -> Vec<AnchorId> {
     vec![

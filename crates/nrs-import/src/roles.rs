@@ -359,6 +359,7 @@ pub fn vector_to_transform(v: Vec11) -> nrs_core::Transform {
             map.insert(names[i].clone(), v[i]);
         }
     }
+    anchors::extend_to_descendants(&mut map);
     nrs_core::Transform::Regional(map)
 }
 
@@ -389,6 +390,11 @@ fn transforms_close(a: &nrs_core::Transform, b: &nrs_core::Transform) -> bool {
     match (a, b) {
         (Scalar(x), Scalar(y)) => close(*x, *y),
         (Regional(x), Regional(y)) => {
+            // Credits stored before descendant anchors were filled in
+            // still describe the same roles.
+            let (mut x, mut y) = (x.clone(), y.clone());
+            anchors::extend_to_descendants(&mut x);
+            anchors::extend_to_descendants(&mut y);
             x.len() == y.len()
                 && x.iter()
                     .all(|(k, v)| y.get(k).is_some_and(|w| close(*v, *w)))

@@ -328,6 +328,7 @@ pub fn killed_by(
     ] {
         map.insert(anchor, coefficient * scale);
     }
+    anchors::extend_to_descendants(&mut map);
     Relation {
         kind: RelKind::KilledBy,
         from,
