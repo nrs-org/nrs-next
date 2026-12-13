@@ -56,13 +56,14 @@ and builds before launching the new executable.
 | `crates/nrs-app/assets/` HTML or JavaScript modules | Refresh the browser; no build or server restart |
 | `crates/nrs-app/web/src/*.css`, or Tailwind/daisyUI class names in `assets/` | `npm --prefix crates/nrs-app/web run build` (or `run watch`), then refresh. Commit the generated `assets/css/ui.css`: the edge and Nix builds ship it without Node |
 | NRS Rust crates, including scoring and persistence | `./dev restart nrs-app` |
-| Musiclib player HTML/CSS/JS (`../musiclib-rs/src/bin/server/frontend/index.html`) | Refresh the browser in the `dev` and `release-live-web` profiles; `./dev restart musiclib` first in `release` |
+| Musiclib player HTML/JS (`../musiclib-rs/src/bin/server/frontend/`: `index.html`, `js/` modules) | Refresh the browser in the `dev` and `release-live-web` profiles; `./dev restart musiclib` first in `release` |
+| Musiclib player CSS (`../musiclib-rs/web/src/*.css`, or Tailwind/daisyUI class names in the frontend) | `npm --prefix ../musiclib-rs/web run build` (or `run watch`), then refresh. The generated `frontend/css/ui.css` is committed (the edge binary embeds it without Node) |
 | Musiclib server or library Rust code | `./dev restart musiclib` |
 | Anime store Go code | `./dev restart anime-store` |
 | yt-dlp wrapper Rust code | `./dev restart ytdlp` |
 | ytmusicapi Python script | `./dev restart ytmusicapi` |
 
-Musiclib embeds its player HTML in release binaries. Its `dev` builds read the
+Musiclib embeds its player files (the whole `frontend/` directory) in release binaries. Its `dev` builds read the
 HTML from the source tree on each request, so player asset edits in that
 profile only need a browser refresh. Verify the served `/player` page after
 restarting a release build; an unbuilt source fix is not yet live.
