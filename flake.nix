@@ -64,6 +64,8 @@
           libffi
           mold
           uv
+          # Builds crates/nrs-app/web (Tailwind + daisyUI) into assets/css.
+          nodejs
           goPkgs.go
           processCompose
           scrapers.yt-dlp

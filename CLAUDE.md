@@ -53,7 +53,8 @@ and builds before launching the new executable.
 
 | Changed code | Action |
 | --- | --- |
-| `crates/nrs-app/assets/` HTML, CSS, or JavaScript | Refresh the browser; no build or server restart |
+| `crates/nrs-app/assets/` HTML or JavaScript modules | Refresh the browser; no build or server restart |
+| `crates/nrs-app/web/src/*.css`, or Tailwind/daisyUI class names in `assets/` | `npm --prefix crates/nrs-app/web run build` (or `run watch`), then refresh. Commit the generated `assets/css/ui.css`: the edge and Nix builds ship it without Node |
 | NRS Rust crates, including scoring and persistence | `./dev restart nrs-app` |
 | Musiclib player HTML/CSS/JS (`../musiclib-rs/src/bin/server/frontend/index.html`) | Refresh the browser in the `dev` and `release-live-web` profiles; `./dev restart musiclib` first in `release` |
 | Musiclib server or library Rust code | `./dev restart musiclib` |
@@ -127,7 +128,7 @@ copy large database backups into the Nix store.
 - `nrs-store`: NRS persistence and event log; entry references are opaque IDs.
 - `nrs-entry-store`: HTTP client for the NRS Store Protocol.
 - `nrs-import`: legacy imports and synchronization tools.
-- `nrs-app`: local Axum API and dependency-free browser client.
+- `nrs-app`: local Axum API and browser client: native ES modules in `assets/js/` (no bundler), styled by Tailwind 4 + daisyUI 5 compiled from `web/` into the committed `assets/css/ui.css`. Run `npm --prefix crates/nrs-app/web install` once (Node is in the dev shell). Themes: `nrs-night` (dark) and `nrs-sleeve` (light).
 
 Run commands inside `nix develop` or prefix them with `nix develop -c`:
 

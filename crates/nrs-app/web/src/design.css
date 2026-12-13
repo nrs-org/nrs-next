@@ -1,0 +1,99 @@
+/* The NRS look, layered over pages.css. Dark = night, light = sleeve. */
+
+/* Page title block */
+#app > h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.03em;
+  text-transform: none;
+  margin-bottom: .5rem;
+}
+#app > h1::first-letter { text-transform: uppercase; }
+#app h2 { font-family: var(--font-display); font-weight: 650; letter-spacing: -.015em; }
+.muted, .section-intro, .section-lead { color: color-mix(in oklab, var(--color-base-content) 65%, transparent); max-width: 62ch; }
+.dim { color: color-mix(in oklab, var(--color-base-content) 50%, transparent); }
+.mono, code { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.eyebrow { color: var(--color-primary); font: 600 .75rem var(--font-sans); letter-spacing: 0; text-transform: none; }
+
+/* Buttons */
+.button, .link-button, .edit-link {
+  font: 550 .875rem var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.button {
+  display: inline-flex; align-items: center; gap: .4rem;
+  min-height: 2.25rem; padding: .35rem .9rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  background: var(--color-base-200);
+  color: var(--color-base-content);
+  transition: background-color .12s, border-color .12s;
+}
+.button:hover { border-color: var(--color-primary); color: var(--color-base-content); background: color-mix(in oklab, var(--color-primary) 10%, var(--color-base-200)); }
+.button.primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-primary-content); }
+.button.primary:hover { background: color-mix(in oklab, var(--color-primary) 88%, white); color: var(--color-primary-content); }
+.button:disabled { opacity: .5; cursor: not-allowed; }
+.link-button, .edit-link { color: var(--color-primary); background: none; border: 0; padding: 0; cursor: pointer; }
+.link-button:hover, .edit-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.danger-button { color: var(--color-error); }
+
+/* Fields */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-field);
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in oklab, var(--color-primary) 55%, transparent); outline-offset: 0; border-color: var(--color-primary); }
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--color-primary); }
+.form-field > span { font: 550 .8rem var(--font-sans); color: color-mix(in oklab, var(--color-base-content) 75%, transparent); }
+.search { min-height: 2.6rem; font-size: .95rem; }
+.score-controls { background: var(--color-base-200); border: 1px solid var(--color-base-300); border-radius: var(--radius-box); }
+
+/* Scores: a ranked tracklist, each value drawn as a level meter */
+.score-table-wrap { border: 1px solid var(--color-base-300); border-radius: var(--radius-box); overflow: clip; background: var(--color-base-100); }
+.score-table { font-size: .9rem; }
+.score-table th, .score-table td { padding: .6rem 1rem; border-bottom: 1px solid color-mix(in oklab, var(--color-base-300) 60%, transparent); }
+.score-table thead th {
+  background: var(--color-base-200);
+  font: 600 .78rem var(--font-sans);
+  letter-spacing: 0; text-transform: none;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+.score-table .sort-button { font: inherit; color: inherit; letter-spacing: inherit; text-transform: none; }
+.score-table .col-rank, .score-table .col-delta, .score-table .col-store, .score-table .col-value { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.score-table .col-rank { color: color-mix(in oklab, var(--color-base-content) 55%, transparent); font-weight: 600; }
+.score-table .col-title a { font-weight: 550; }
+.score-table tbody tr[data-kind] td:first-child { box-shadow: inset 4px 0 0 var(--k); }
+.score-table tbody tr:hover td { background: var(--color-base-200); }
+.score-table tbody tr.selected td { background: color-mix(in oklab, var(--color-primary) 12%, var(--color-base-100)); }
+.score-table a:hover, .score-table tr.selected a { color: var(--color-primary); }
+.score-table .col-value { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-width: 11rem; border-bottom: 0; }
+.score-table tbody tr td.col-value { border-bottom: 1px solid color-mix(in oklab, var(--color-base-300) 60%, transparent); }
+.meter { flex: 1; max-width: 9rem; height: .5rem; border-radius: 2px; background: color-mix(in oklab, var(--color-base-300) 70%, transparent);
+  /* segmented like a VU strip */
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px); mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px); }
+.meter > i { display: block; height: 100%; background: linear-gradient(90deg, var(--color-secondary), var(--color-primary) 70%, var(--color-accent)); }
+tr[data-kind] .meter > i { background: var(--k); }
+.delta-up { color: var(--color-up); } .delta-down { color: var(--color-down); }
+.kind-chip, .status-chip { font: 550 .8rem var(--font-sans); letter-spacing: 0; text-transform: none; border-radius: 999px; }
+.kind-chip small { font: inherit; opacity: .7; }
+
+/* Entry kind tag: a coloured dot and the name, no box */
+.kind-tag, .type-tag { font: 600 .75rem var(--font-sans); letter-spacing: 0; text-transform: none; }
+
+/* Panels and cards */
+.impact-card, .panel, .card { border-radius: var(--radius-box); }
+.toast-host, #toast > * { border-radius: var(--radius-field); }
+#toast { position: fixed; right: 1rem; bottom: 1rem; padding: .6rem 1rem; max-width: 24rem; background: var(--color-neutral); color: var(--color-neutral-content); border-radius: var(--radius-field); opacity: 0; pointer-events: none; transition: opacity .15s; }
+#toast.visible { opacity: 1; }
+#toast[data-tone="error"] { background: var(--color-error); color: var(--color-error-content); }
+
+/* Navigation */
+.menu a { border-radius: var(--radius-field); }
+.menu a.menu-active { background: color-mix(in oklab, var(--color-primary) 16%, transparent); color: var(--color-primary); font-weight: 600; box-shadow: inset 3px 0 0 var(--color-primary); }
+.menu a:not(.menu-active):hover { background: color-mix(in oklab, var(--color-base-content) 7%, transparent); }
+.menu-title { color: color-mix(in oklab, var(--color-base-content) 50%, transparent); font-weight: 600; text-transform: none; letter-spacing: 0; }

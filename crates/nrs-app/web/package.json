@@ -1,0 +1,16 @@
+{
+  "name": "nrs-app-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tailwindcss -i src/app.css -o ../assets/css/ui.css --minify",
+    "watch": "tailwindcss -i src/app.css -o ../assets/css/ui.css --watch"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "*",
+    "@fontsource-variable/instrument-sans": "*",
+    "@tailwindcss/cli": "^4.3.5",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5"
+  }
+}
