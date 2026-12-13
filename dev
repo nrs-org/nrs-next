@@ -17,6 +17,8 @@ Usage: ./dev [command]
   cron status|run JOB     Show scheduled jobs, or run one now
   deploy-edge [--dry-run | --rollback]
                           Deploy the musiclib edge player to the VPS
+  deploy-frontend [--dry-run]
+                          Build and deploy the hosted PWA to Cloudflare
 
 Other arguments are passed to process-compose. Nix supplies all tools.
 Set NRS_DB_PATH to choose another existing NRS database (default: nrs-strip.db).
@@ -35,6 +37,10 @@ if [[ "${NRS_STACK_NIX:-}" != 1 ]]; then
 fi
 
 cd -- "$nrs_stack_root"
+if [[ "${1:-}" == deploy-frontend ]]; then
+  shift
+  exec "${NRS_MUSICLIB_DIR:-$nrs_stack_root/../musiclib-rs}/deploy-frontend" "$@"
+fi
 export NRS_STACK_ROOT="$nrs_stack_root"
 export NRS_STACK_STATE_DIR="${NRS_STACK_STATE_DIR:-$nrs_stack_root/.dev-stack}"
 export NRS_DB_PATH="${NRS_DB_PATH:-$nrs_stack_root/nrs-strip.db}"

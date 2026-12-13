@@ -75,12 +75,15 @@ profile for faster compilation.
 ./dev cron status        # scheduled jobs: last and next runs
 ./dev cron run list-sync # run one scheduled job now
 ./dev deploy-edge        # build and deploy musiclib on the VPS
+./dev deploy-frontend    # build and deploy the hosted PWA to Cloudflare
 ```
 
 The deploy command runs `./deploy-edge` from the musiclib-rs checkout.
 See its `docs/plan-edge-server.md` for the private SSH config. Use
 `./dev deploy-edge --dry-run` to build locally or `./dev deploy-edge --rollback`
-to restore the previous package. Hourly library sync runs independently.
+to restore the previous package. `./dev deploy-frontend` builds the player CSS
+and `dist/musiclib/`, then runs `cf deploy` on it (`--dry-run` lists the
+files). Hourly library sync runs independently.
 
 ### Scheduled jobs
 
