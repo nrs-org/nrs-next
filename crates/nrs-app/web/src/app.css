@@ -142,7 +142,7 @@
 @layer base {
   html { font-family: var(--font-sans); }
   h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -.02em; }
-  body { min-height: 100vh; }
+  body { min-height: 100vh; font-variant-numeric: tabular-nums; }
   .num { font-variant-numeric: tabular-nums; }
   :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 }
