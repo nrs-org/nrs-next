@@ -176,3 +176,10 @@ The app defaults to `http://127.0.0.1:3738` (anime) and
 IDs and persists only the opaque store ID returned by the service. Provider
 identity, provenance, metadata aggregation, and deduplication remain
 in the Go store.
+
+## License
+
+nrs-next is licensed under the [GNU Affero General Public License,
+version 3 or later](LICENSE) (`AGPL-3.0-or-later`).
+
+Third-party assets and dependencies retain their own licenses.
