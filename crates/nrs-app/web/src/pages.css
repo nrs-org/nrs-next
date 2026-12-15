@@ -68,7 +68,7 @@ h2 { font-size: 1.25rem; margin-bottom: .25rem; }
   font-size: .875rem;
   outline: none;
 }
-.search:focus { border-color: var(--brass); box-shadow: 0 0 0 2px rgba(209, 169, 79, .12); }
+.search:focus { border-color: var(--brass); box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 14%, transparent); }
 
 .entry-count { font-size: .8rem; color: var(--bone-500); margin: .3rem 0 .8rem; }
 .score-controls {
@@ -225,32 +225,35 @@ h2 { font-size: 1.25rem; margin-bottom: .25rem; }
 /* Impact colors: each category sets an `--accent`, and each impact kind
    overrides it so kinds within one category tell apart (AEI vs NEI,
    meme vs politics). Borders, badges and metric bars all read it. */
+/* Pastel kinds are tuned for the dark theme; the light theme mixes them
+   toward the text colour to stay readable (>= 3:1 on base-100). */
+[data-theme="nrs-sleeve"] { --accent-keep: 45%; }
 :is(.impact-card, .impact-group)[data-category="response"] { --accent: var(--brass); }
 :is(.impact-card, .impact-group)[data-category="craft"] { --accent: var(--verdigris); }
 :is(.impact-card, .impact-group)[data-category="progress"] { --accent: var(--cobalt); }
 :is(.impact-card, .impact-group)[data-category="personal"] { --accent: var(--heather); }
 :is(.impact-card, .impact-group):is([data-category="adjustment"], [data-category="highlight"]) { --accent: var(--oxblood); }
-:is(.impact-card, .impact-group)[data-impact-kind="aei"] { --accent: #d3ac68; }
-:is(.impact-card, .impact-group)[data-impact-kind="nei"] { --accent: #e0906a; }
-:is(.impact-card, .impact-group)[data-impact-kind="cry"] { --accent: #7fb2e0; }
-:is(.impact-card, .impact-group)[data-impact-kind="pads"] { --accent: #b5c46e; }
-:is(.impact-card, .impact-group)[data-impact-kind="jumpscare"] { --accent: #e07a8f; }
-:is(.impact-card, .impact-group)[data-impact-kind="sleepless_night"] { --accent: #9a8fe0; }
-:is(.impact-card, .impact-group)[data-impact-kind="ehi"] { --accent: #c96e60; }
-:is(.impact-card, .impact-group)[data-impact-kind="epi"] { --accent: #e0906a; }
-:is(.impact-card, .impact-group)[data-impact-kind="music"] { --accent: #c49bd2; }
-:is(.impact-card, .impact-group)[data-impact-kind="visual"] { --accent: #7fb0a0; }
-:is(.impact-card, .impact-group)[data-impact-kind="writing"] { --accent: #a9bf74; }
-:is(.impact-card, .impact-group)[data-impact-kind="consumed"] { --accent: #86a8d5; }
-:is(.impact-card, .impact-group)[data-impact-kind="anime_consumed"] { --accent: #7fc4c8; }
-:is(.impact-card, .impact-group)[data-impact-kind="music_consumed_progress"] { --accent: #b69ac5; }
-:is(.impact-card, .impact-group)[data-impact-kind="dropped"] { --accent: #c96e60; }
-:is(.impact-card, .impact-group)[data-impact-kind="meme"] { --accent: #e6a96b; }
-:is(.impact-card, .impact-group)[data-impact-kind="politics"] { --accent: #b69ac5; }
-:is(.impact-card, .impact-group)[data-impact-kind="waifu"] { --accent: #e08db4; }
-:is(.impact-card, .impact-group)[data-impact-kind="osu_song"] { --accent: #7fc4c8; }
-:is(.impact-card, .impact-group)[data-impact-kind="interest_field"] { --accent: #a9bf74; }
-:is(.impact-card, .impact-group)[data-impact-kind="additional"] { --accent: #a29c8c; }
+:is(.impact-card, .impact-group)[data-impact-kind="aei"] { --accent: color-mix(in srgb, #d3ac68 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="nei"] { --accent: color-mix(in srgb, #e0906a var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="cry"] { --accent: color-mix(in srgb, #7fb2e0 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="pads"] { --accent: color-mix(in srgb, #b5c46e var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="jumpscare"] { --accent: color-mix(in srgb, #e07a8f var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="sleepless_night"] { --accent: color-mix(in srgb, #9a8fe0 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="ehi"] { --accent: color-mix(in srgb, #c96e60 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="epi"] { --accent: color-mix(in srgb, #e0906a var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="music"] { --accent: color-mix(in srgb, #c49bd2 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="visual"] { --accent: color-mix(in srgb, #7fb0a0 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="writing"] { --accent: color-mix(in srgb, #a9bf74 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="consumed"] { --accent: color-mix(in srgb, #86a8d5 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="anime_consumed"] { --accent: color-mix(in srgb, #7fc4c8 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="music_consumed_progress"] { --accent: color-mix(in srgb, #b69ac5 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="dropped"] { --accent: color-mix(in srgb, #c96e60 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="meme"] { --accent: color-mix(in srgb, #e6a96b var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="politics"] { --accent: color-mix(in srgb, #b69ac5 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="waifu"] { --accent: color-mix(in srgb, #e08db4 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="osu_song"] { --accent: color-mix(in srgb, #7fc4c8 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="interest_field"] { --accent: color-mix(in srgb, #a9bf74 var(--accent-keep, 100%), var(--color-base-content)); }
+:is(.impact-card, .impact-group)[data-impact-kind="additional"] { --accent: color-mix(in srgb, #a29c8c var(--accent-keep, 100%), var(--color-base-content)); }
 :is(.impact-card, .impact-group)[data-category] .category-badge {
   color: var(--accent, var(--bone-500));
   border-color: color-mix(in srgb, var(--accent, var(--ink-600)) 45%, transparent);
@@ -283,7 +286,7 @@ h2 { font-size: 1.25rem; margin-bottom: .25rem; }
 .button:hover { border-color: var(--brass); color: var(--brass); }
 .button { background: transparent; cursor: pointer; }
 .button.primary { border-color: var(--brass); background: var(--brass); color: var(--ink-950); }
-.button.primary:hover { background: #e0bd6b; color: var(--ink-950); }
+.button.primary:hover { background: color-mix(in srgb, var(--brass) 85%, var(--color-base-content)); color: var(--ink-950); }
 .button.subtle { margin-left: auto; }
 
 .page-section { margin-top: 2.25rem; }
@@ -457,8 +460,8 @@ select.related-editions { max-width: 100%; padding: .1rem .3rem; border: 1px sol
   cursor: pointer;
 }
 .blend-chip:hover { border-color: var(--bone-500); color: var(--bone-300); }
-.blend-chip.active { border-color: var(--brass); background: rgba(209, 169, 79, .12); color: var(--brass); }
-.blend-chip.active:hover { border-color: var(--oxblood); color: var(--oxblood); background: rgba(196, 107, 105, .1); }
+.blend-chip.active { border-color: var(--brass); background: color-mix(in srgb, var(--brass) 12%, transparent); color: var(--brass); }
+.blend-chip.active:hover { border-color: var(--oxblood); color: var(--oxblood); background: color-mix(in srgb, var(--oxblood) 10%, transparent); }
 .blend-chip small { color: inherit; opacity: .7; }
 .raw-advanced { margin-top: .9rem; }
 .raw-advanced > summary { color: var(--bone-700); font-size: .7rem; cursor: pointer; margin-bottom: .6rem; }
@@ -558,24 +561,6 @@ input[type="range"] { accent-color: var(--brass); }
 .editor-actions { display: grid; grid-template-columns: auto 1fr auto auto; gap: .65rem; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--ink-700); }
 .danger-button { border: 0; background: transparent; color: var(--oxblood); cursor: pointer; }
 .danger-button:hover { text-decoration: underline; }
-#toast {
-  position: fixed;
-  right: 1.2rem;
-  bottom: 1.2rem;
-  z-index: 30;
-  padding: .65rem .85rem;
-  border: 1px solid var(--verdigris);
-  border-radius: .25rem;
-  background: var(--ink-850);
-  color: var(--bone-100);
-  font-size: .78rem;
-  opacity: 0;
-  transform: translateY(.5rem);
-  pointer-events: none;
-  transition: .16s ease;
-}
-#toast.visible { opacity: 1; transform: translateY(0); }
-#toast[data-tone="error"] { border-color: var(--oxblood); }
 
 @media (max-width: 760px) {
   #app { margin-left: 0; width: 100%; padding: 2rem 1.2rem 5rem; }

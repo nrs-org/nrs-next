@@ -88,9 +88,9 @@ tr[data-kind] .meter > i { background: var(--k); }
 /* Panels and cards */
 .impact-card, .panel, .card { border-radius: var(--radius-box); }
 .toast-host, #toast > * { border-radius: var(--radius-field); }
-#toast { position: fixed; right: 1rem; bottom: 1rem; padding: .6rem 1rem; max-width: 24rem; background: var(--color-neutral); color: var(--color-neutral-content); border-radius: var(--radius-field); opacity: 0; pointer-events: none; transition: opacity .15s; }
-#toast.visible { opacity: 1; }
-#toast[data-tone="error"] { background: var(--color-error); color: var(--color-error-content); }
+#toast { position: fixed; right: 1rem; bottom: 1rem; padding: .6rem 1rem; max-width: 24rem; background: var(--color-neutral); color: var(--color-neutral-content); border-radius: var(--radius-field); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 30; border: 1px solid var(--color-secondary); font-size: .78rem; transform: translateY(.5rem); }
+#toast.visible { opacity: 1; transform: translateY(0); }
+#toast[data-tone="error"] { border-color: var(--color-error); background: var(--color-error); color: var(--color-error-content); }
 
 /* Navigation */
 .menu a { border-radius: var(--radius-field); }
