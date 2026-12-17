@@ -57,7 +57,7 @@ and builds before launching the new executable.
 | `crates/nrs-app/web/src/*.css`, or Tailwind/daisyUI class names in `assets/` | `npm --prefix crates/nrs-app/web run build` (or `run watch`), then refresh. Commit the generated `assets/css/ui.css`: the edge and Nix builds ship it without Node |
 | NRS Rust crates, including scoring and persistence | `./dev restart nrs-app` |
 | Musiclib player HTML/JS (`../musiclib-rs/src/bin/server/frontend/`: `index.html`, `js/` modules) | Refresh the browser in the `dev` and `release-live-web` profiles; `./dev restart musiclib` first in `release` |
-| Musiclib player CSS (`../musiclib-rs/web/src/*.css`, or Tailwind/daisyUI class names in the frontend) | `npm --prefix ../musiclib-rs/web run build` (or `run watch`), then refresh. The generated `frontend/css/ui.css` is committed (the edge binary embeds it without Node) |
+| Musiclib player CSS (`../musiclib-rs/web/src/*.css`, or Tailwind/daisyUI class names in the frontend) | `npm --prefix ../musiclib-rs/web run build` (or `run watch`), then refresh. The generated `frontend/css/ui.css` is gitignored: the Nix builds (`nix/ui-css.nix`) and `deploy-frontend` build it, but a fresh checkout needs this command before `cargo run` |
 | Musiclib server or library Rust code | `./dev restart musiclib` |
 | Anime store Go code | `./dev restart anime-store` |
 | yt-dlp wrapper Rust code | `./dev restart ytdlp` |
