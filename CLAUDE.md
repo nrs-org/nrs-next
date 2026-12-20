@@ -68,18 +68,19 @@ HTML from the source tree on each request, so player asset edits in that
 profile only need a browser refresh. Verify the served `/player` page after
 restarting a release build; an unbuilt source fix is not yet live.
 
-The default Rust profile is `dev`, for faster compilation. For optimized
-builds, start the supervisor with the `release` profile:
+The default profile is `release-live-web`: optimized release builds, with
+`MUSICLIB_LIVE_FRONTEND` set so the player HTML is read from the source tree,
+as in `dev`. Unoptimized builds made musiclib's soft-dedup after each import
+two to three times slower. `release` runs the same builds (sharing their
+cache and saved executables) with the player files embedded. For faster
+compilation, start the supervisor with the `dev` profile:
 
 ```sh
 ./dev down
-NRS_BUILD_PROFILE=release ./dev up -D
+NRS_BUILD_PROFILE=dev ./dev up -D
 ```
 
-`NRS_BUILD_PROFILE=release-live-web` runs the same release builds (sharing
-their cache and saved executables) but sets `MUSICLIB_LIVE_FRONTEND` so the
-player HTML is read from the source tree, as in `dev`. nrs-app serves
-`crates/nrs-app/assets/` from the checkout in every profile.
+nrs-app serves `crates/nrs-app/assets/` from the checkout in every profile.
 
 The supervisor retains its startup environment. Set the profile when starting
 the stack; setting it only on a later `./dev restart` client invocation does

@@ -146,7 +146,7 @@ def run(service):
     # Go does not load .env itself. Use the same parsing and inherited-env
     # precedence for every service, without evaluating credentials as shell code.
     load_dotenv(repo / ".env", override=False)
-    profile = os.environ.get("NRS_BUILD_PROFILE", "dev")
+    profile = os.environ.get("NRS_BUILD_PROFILE", "release-live-web")
     # release-live-web is the release build, with the musiclib player HTML read
     # from the source tree as in dev builds (nrs-app always serves its assets
     # from the checkout).
