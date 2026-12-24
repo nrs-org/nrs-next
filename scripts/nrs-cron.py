@@ -25,6 +25,7 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parent.parent
+MUSICLIB_DIR = Path(os.environ.get("NRS_MUSICLIB_DIR", ROOT / "../musiclib-rs"))
 STATE = Path(os.environ.get("NRS_STACK_STATE_DIR", ROOT / ".dev-stack")) / "cron"
 APP = f"http://127.0.0.1:{os.environ.get('NRS_APP_PORT', '3737')}"
 MUSIC = f"http://127.0.0.1:{os.environ.get('NRS_MUSIC_STORE_PORT', '4600')}"
@@ -204,8 +205,8 @@ def lastfm_backfill(job):
 def edge_sync(job):
     # Applies the edits made on the musiclib edge server (the always-on
     # player on the VPS) and sends it a fresh copy of the library; see
-    # scripts/edge-sync.py for its configuration.
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/edge-sync.py")],
+    # musiclib-rs/scripts/edge-sync.py for its configuration.
+    result = subprocess.run([sys.executable, str(MUSICLIB_DIR / "scripts/edge-sync.py")],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     lines = result.stdout.splitlines()
     if result.returncode == 3:

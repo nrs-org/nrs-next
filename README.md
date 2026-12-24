@@ -97,7 +97,7 @@ stack is up. Its schedules are cron expressions in local time:
 | `musiclib-update` | `0 6 * * *` | `POST /api/update` on musiclib, waiting for the job: syncs musiclib's URL mirror, then the player's update roots |
 | `list-sync` | `30 7 * * *` | `POST /api/v1/lists/sync?wait=true` on nrs-app: full MAL/AniList sync |
 | `lastfm-backfill` | `20 * * * *` | `scripts/lastfm-backfill.py`: imports scrobbles from a Last.fm export (`lastfm-backfill/scrobbles.csv` beside musiclib's database) whose tracks are now in the library, into musiclib's play history; skipped without an export |
-| `edge-sync` | `40 * * * *` | `scripts/edge-sync.py`: applies the edits made on the musiclib edge server (the always-on player on a VPS, musiclib-rs `docs/plan-edge-server.md`), builds a compact player database with `scripts/edge-snapshot.sql` and sends its changed pages with `sqlite3_rsync`. Skipped until `NRS_EDGE_URL` and `NRS_EDGE_SSH` are set in the environment or `~/.config/musiclib-rs/edge.env` |
+| `edge-sync` | `40 * * * *` | `musiclib-rs/scripts/edge-sync.py`: applies the edits made on the musiclib edge server (the always-on player on a VPS, musiclib-rs `docs/plan-edge-server.md`), builds a compact player database with `musiclib-rs/scripts/edge-snapshot.sql` and sends its changed pages with `sqlite3_rsync`. Skipped until `NRS_EDGE_URL` and `NRS_EDGE_SSH` are set in the environment or `~/.config/musiclib-rs/edge.env` |
 
 Set `NRS_CRON_<JOB>` when starting the stack to change a schedule, for
 example `NRS_CRON_LIST_SYNC="0 */6 * * *"`, or to `off`. A run missed while
