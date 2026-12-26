@@ -51,6 +51,10 @@ export NRS_ANIME_STORE_PORT="${NRS_ANIME_STORE_PORT:-3738}"
 export NRS_MUSIC_STORE_PORT="${NRS_MUSIC_STORE_PORT:-4600}"
 export NRS_YTDLP_PORT="${NRS_YTDLP_PORT:-3000}"
 export NRS_YTMUSICAPI_PORT="${NRS_YTMUSICAPI_PORT:-9001}"
+# Shared port env vars used by musiclib-rs's base process-compose + overlays.
+export MUSICLIB_PORT="${MUSICLIB_PORT:-$NRS_MUSIC_STORE_PORT}"
+export YTDLP_PORT="${YTDLP_PORT:-$NRS_YTDLP_PORT}"
+export YTMUSICAPI_PORT="${YTMUSICAPI_PORT:-$NRS_YTMUSICAPI_PORT}"
 mkdir -p -- "$NRS_STACK_STATE_DIR"
 export NRS_STACK_STATE_DIR="$(cd -- "$NRS_STACK_STATE_DIR" && pwd)"
 # Detached services outlive nix develop's temporary shell directory. Keep
@@ -75,7 +79,12 @@ pc_config_args=()
 pc_log_file="$NRS_STACK_STATE_DIR/process-compose-client.log"
 case "$1" in
   up|run|graph|info)
-    pc_config_args=(--config "$nrs_stack_root/process-compose.yaml")
+    pc_config_args=(
+      --config "$NRS_MUSICLIB_DIR/process-compose.yaml"
+      --config "$NRS_MUSICLIB_DIR/compose/ytdlp.yaml"
+      --config "$NRS_MUSICLIB_DIR/compose/ytmusicapi.yaml"
+      --config "$nrs_stack_root/process-compose.yaml"
+    )
     # Optional per-user services and overrides, merged over the stack's config.
     pc_local_config="${NRS_STACK_LOCAL_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/nrs-stack/process-compose.yaml}"
     if [[ -f "$pc_local_config" ]]; then pc_config_args+=(--config "$pc_local_config"); fi

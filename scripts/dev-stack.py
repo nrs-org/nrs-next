@@ -137,7 +137,7 @@ def music_binary(profile, binary):
     """
     return cargo_binary(MUSIC, profile, binary, [
         "nix", "develop", f"{MUSIC}#build", "-c", "cargo", "build", "--locked",
-        "--profile", profile, "--features", "ffi-system", "--bin", binary])
+        "--profile", profile, "--features", "store_protocol,nrs,ffi-system", "--bin", binary])
 
 
 def run(service):
@@ -169,8 +169,8 @@ def run(service):
         os.environ.setdefault("RUST_LOG", "info")
         command = [music_binary(profile, "ytdlp_server")]
     elif service == "musiclib":
-        os.environ["YTDLP_SERVER_URL"] = f"http://127.0.0.1:{PORTS['ytdlp']}"
-        os.environ["YTMUSICAPI_SERVER_URL"] = f"http://127.0.0.1:{PORTS['ytmusicapi']}"
+        # YTDLP_SERVER_URL and YTMUSICAPI_SERVER_URL are injected by
+        # musiclib-rs/compose/{ytdlp,ytmusicapi}.yaml when those overlays are active.
         # The player's shuffle mix reads NRS scores on demand.
         os.environ["NRS_APP_URL"] = f"http://127.0.0.1:{PORTS['nrs-app']}"
         # Frozen score-anchor ladder for the quick-rate panel (read-only).

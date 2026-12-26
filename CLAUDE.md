@@ -19,6 +19,8 @@ instead of starting separate unmanaged copies of the servers:
 ./dev cron status         # scheduled jobs (nrs-cron): last and next runs
 ./dev cron run JOB        # run one job (see `./dev cron status`) now
 ./dev version             # process-compose version
+./dev deploy-edge         # deploy the musiclib edge player to the VPS (--dry-run, --rollback)
+./dev deploy-frontend     # build and deploy the hosted PWA to Cloudflare (--dry-run)
 ```
 
 `./dev` without arguments starts the stack with its terminal dashboard.
@@ -39,11 +41,11 @@ The app waits for both stores to become healthy; musiclib waits for both
 helpers. Open `http://127.0.0.1:3737/` for the UI. Logs and the supervisor's
 Unix socket live in the ignored `.dev-stack/` directory.
 
-`nrs-cron` starts after the app and runs the scheduled jobs in
-`scripts/nrs-cron.py`: MusicBrainz replication, `today`-relative impact
-periods, the musiclib update, and the list sync (README.md lists schedules
-and overrides). It is the only scheduler for them; do not add OS cron entries
-or systemd timers.
+`nrs-cron` starts after the app and runs the jobs in the `JOBS` table of
+`scripts/nrs-cron.py`, such as MusicBrainz replication, the musiclib update,
+the list sync and the edge sync (README.md covers schedules and overrides).
+It is the only scheduler for them; do not add OS cron entries or systemd
+timers.
 
 ## Edit, build, and refresh
 
