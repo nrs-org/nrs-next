@@ -401,6 +401,16 @@ h2 { font-size: 1.25rem; margin-bottom: .25rem; }
 .related-details { grid-column: 2 / -1; color: var(--bone-700); font-size: .66rem; overflow-wrap: anywhere; }
 .related-editions { margin-left: .6rem; color: var(--bone-500); }
 select.related-editions { max-width: 100%; padding: .1rem .3rem; border: 1px solid var(--ink-600); border-radius: .25rem; background: var(--ink-850); font-size: .66rem; }
+.anime-songs-slot:empty { display: none; }
+.anime-songs-slot { margin-top: 1rem; }
+.anime-song-row { grid-template-columns: minmax(0, 1fr) auto; }
+.anime-song-row .related-what { flex-wrap: wrap; row-gap: 0; }
+.anime-song-row .relation-title { white-space: normal; overflow-wrap: anywhere; }
+.anime-song-row .related-details { grid-column: 1 / -1; }
+.anime-song-row.dismissed .related-what, .anime-song-row.dismissed .related-details { opacity: .5; }
+.anime-song-actions { display: flex; align-items: center; justify-content: flex-end; gap: .8rem; font-size: .7rem; }
+.anime-song-actions .button { padding: .25rem .6rem; }
+.anime-song-version { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; color: var(--bone-500); font-size: .7rem; }
 .related-actions { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; padding: .6rem .85rem; }
 
 .store-hits { margin-top: 2rem; }

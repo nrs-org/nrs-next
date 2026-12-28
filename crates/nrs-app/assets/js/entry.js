@@ -1,4 +1,5 @@
 // @ts-check
+import { bindAnimeSongs } from "./anime-songs.js";
 import { app, S } from "./state.js";
 import { bindKindSelect, kindSelect, sections } from "./consts.js";
 import { refreshEntry } from "./editors.js";
@@ -56,6 +57,7 @@ export async function renderEntry(id, { quiet = false, keepEditorFor = null } = 
         <p class="section-lead">Structure, lineage, credits, and influence. Open only the branch you need.</p>
         ${data.relations.length ? `<div class="relation-sections">${relationSectionsMarkup(data.relations)}</div>` : `<p class="empty">No relations yet.</p>`}
         <div class="related-slot"></div>
+        <div class="anime-songs-slot"></div>
         <div class="section-actions"><button class="button primary" type="button" data-action="add-relation">add relation</button><button class="button" type="button" data-action="edit-sources">edit sources</button></div>
       </section>`;
     bindKindSelect(data);
@@ -64,6 +66,7 @@ export async function renderEntry(id, { quiet = false, keepEditorFor = null } = 
     bindInlineSplits(data);
     bindTracklist(data);
     bindRelated(data);
+    bindAnimeSongs(data);
     bindScore(data, openDisclosures);
     bindProgress(data);
     app.querySelectorAll("details[data-disclosure]").forEach((element) => {

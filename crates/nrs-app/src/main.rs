@@ -55,6 +55,8 @@ struct AppState {
     kind_hints: Mutex<Option<(u64, Arc<KindHints>)>>,
     /// `EntryIndex` as of a store generation (see `api::entry_index`).
     entry_index: Mutex<Option<(u64, Arc<api::EntryIndex>)>>,
+    /// Recent store answers for the anime song suggestions.
+    anime_songs: api::AnimeSongCache,
 }
 
 /// The store plus a count of its writes. Every `Store` write takes
@@ -198,6 +200,7 @@ async fn main() {
         scores_cache: Default::default(),
         kind_hints: Default::default(),
         entry_index: Default::default(),
+        anime_songs: Default::default(),
     });
     // Packages set NRS_APP_ASSETS_DIR at build time to their installed copy;
     // source builds serve the checkout, so asset edits need only a refresh.
@@ -218,6 +221,11 @@ async fn main() {
         .route("/calibration/time", put(api::time_set))
         .route("/calibration/sign", put(api::sign_set))
         .route("/review", get(api::review_queue))
+        .route("/anime-songs", get(api::anime_songs).post(api::anime_song_add))
+        .route(
+            "/anime-songs/dismissed",
+            post(api::anime_song_dismiss).delete(api::anime_song_restore),
+        )
         .route("/entries", get(api::entries_index))
         .route("/entries/ingest", post(api::entry_ingest))
         .route("/entries/adopt", post(api::entry_adopt))

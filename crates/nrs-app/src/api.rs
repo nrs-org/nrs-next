@@ -1,6 +1,7 @@
 //! Versioned JSON API for the dependency-free browser client.
 
 mod adopt;
+mod anime_songs;
 mod derivations;
 mod media;
 mod names;
@@ -9,6 +10,9 @@ mod progress;
 
 pub(crate) use adopt::{
     entry_adopt, entry_related, entry_related_add, store_discover, stores_search,
+};
+pub(crate) use anime_songs::{
+    anime_song_add, anime_song_dismiss, anime_song_restore, anime_songs, AnimeSongCache,
 };
 pub(crate) use derivations::{derivation_get, derivation_save};
 pub(crate) use media::{entry_media, music_grades, visual_grades};
@@ -3179,6 +3183,7 @@ mod tests {
                 scores_cache: Default::default(),
                 kind_hints: Default::default(),
                 entry_index: Default::default(),
+                anime_songs: Default::default(),
             }),
             a.0,
             b.0,

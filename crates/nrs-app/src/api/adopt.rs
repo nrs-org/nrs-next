@@ -873,6 +873,7 @@ mod tests {
             scores_cache: Default::default(),
             kind_hints: Default::default(),
             entry_index: Default::default(),
+            anime_songs: Default::default(),
         })
     }
 

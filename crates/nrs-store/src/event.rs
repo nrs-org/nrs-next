@@ -23,6 +23,8 @@ pub enum EventKind {
     ProgressSet,
     WaiverSet,
     WaiverRemove,
+    SuggestionDismiss,
+    SuggestionRestore,
 }
 
 impl EventKind {
@@ -48,6 +50,8 @@ impl EventKind {
             EventKind::ProgressSet => "progress.set",
             EventKind::WaiverSet => "waiver.set",
             EventKind::WaiverRemove => "waiver.remove",
+            EventKind::SuggestionDismiss => "suggestion.dismiss",
+            EventKind::SuggestionRestore => "suggestion.restore",
         }
     }
 }

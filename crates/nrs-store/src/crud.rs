@@ -585,16 +585,25 @@ impl Store {
     /// order -- the entry page's unified impact/relation view needs
     /// both directions (an entry can be a `Contains` parent or child,
     /// a `killed_by` source or target, ...).
+    /// Every relation, oldest first.
+    pub fn relations(&self) -> Result<Vec<EntryRelation>> {
+        Self::read_relations(&self.conn, None)
+    }
+
     pub fn relations_for_entry(&self, entry: &EntryId) -> Result<Vec<EntryRelation>> {
         Self::read_entry_relations(&self.conn, entry)
     }
 
     fn read_entry_relations(conn: &Connection, entry: &EntryId) -> Result<Vec<EntryRelation>> {
+        Self::read_relations(conn, Some(entry))
+    }
+
+    fn read_relations(conn: &Connection, entry: Option<&EntryId>) -> Result<Vec<EntryRelation>> {
         let mut stmt = conn.prepare(
             "SELECT id, kind, from_e, to_e, transform, dah_params FROM relation \
-             WHERE from_e = ?1 OR to_e = ?1 ORDER BY rowid",
+             WHERE ?1 IS NULL OR from_e = ?1 OR to_e = ?1 ORDER BY rowid",
         )?;
-        let rows = stmt.query_map(params![entry.0], |row| {
+        let rows = stmt.query_map(params![entry.map(|entry| &entry.0)], |row| {
             let id: String = row.get(0)?;
             let kind: String = row.get(1)?;
             let from: String = row.get(2)?;

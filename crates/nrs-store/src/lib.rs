@@ -4,6 +4,7 @@
 //! types into it (INFRA.md §10: `stores -> core`, never the reverse).
 
 mod crud;
+mod dismissal;
 mod error;
 mod event;
 mod events;

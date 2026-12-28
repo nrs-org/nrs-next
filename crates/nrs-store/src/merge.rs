@@ -393,6 +393,14 @@ impl Store {
             "UPDATE waiver SET entry = ?2 WHERE entry = ?1",
             params![f, i],
         )?;
+        for column in ["song", "anime"] {
+            tx.execute(
+                &format!(
+                    "UPDATE OR IGNORE dismissed_suggestion SET {column} = ?2 WHERE {column} = ?1"
+                ),
+                params![f, i],
+            )?;
+        }
         tx.execute(
             "UPDATE progress SET entry = ?2 WHERE entry = ?1",
             params![f, i],

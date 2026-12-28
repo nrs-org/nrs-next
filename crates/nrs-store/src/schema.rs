@@ -346,10 +346,20 @@ WHERE kind IN ('derived_from', 'remix')
   ELSE 0 END;
 "#;
 
+const SCHEMA_V18: &str = r#"
+-- Suggested links the user turned down (see `dismissal.rs`), so they are
+-- not offered again.
+CREATE TABLE IF NOT EXISTS dismissed_suggestion (
+    song  TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+    anime TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+    PRIMARY KEY (song, anime)
+);
+"#;
+
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
     SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V12_BACKFILL, SCHEMA_V14, SCHEMA_V15,
-    SCHEMA_V16, SCHEMA_V17,
+    SCHEMA_V16, SCHEMA_V17, SCHEMA_V18,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<()> {
