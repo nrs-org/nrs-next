@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use nrs_core::EntryId;
 use nrs_store::{Progress, Store};
 
-use crate::lists::score::{on_scale, scores};
+use crate::lists::score::{on_scale, score_rows};
 use crate::lists::{diff, site_ref, want, ListEntry, Medium, Patch, Result, SiteRef, Totals};
 
 /// One entry on the user's list.
@@ -47,7 +47,7 @@ pub struct Row {
     pub title: String,
     pub site_ref: Option<SiteRef>,
     pub progress: Progress,
-    /// 1-10 (`score::scores`).
+    /// 1-10 (`score::score_rows`).
     pub score: Option<f32>,
 }
 
@@ -62,25 +62,18 @@ pub fn row(entry: &nrs_core::Entry, progress: Progress) -> Row {
     }
 }
 
-/// Every progress row in `store`, scored.
+/// Every progress row in `store`, with scores for site-bound rows.
 pub fn rows(store: &Store) -> std::result::Result<Vec<Row>, String> {
     let (snapshot, params) = store.load_snapshot().map_err(|e| e.to_string())?;
-    let scores = scores(&snapshot, &params)?;
     let entries: HashMap<&EntryId, _> =
         snapshot.entries.iter().map(|entry| (&entry.id, entry)).collect();
     let progress = store.list_progress().map_err(|e| e.to_string())?;
-    Ok(progress
+    let mut rows: Vec<_> = progress
         .into_iter()
-        .filter_map(|progress| {
-            let entry = entries.get(&progress.entry)?;
-            Some(Row {
-                title: entry.title_cache.clone().unwrap_or_else(|| entry.store_id.clone()),
-                site_ref: site_ref(entry),
-                score: scores.get(&progress.entry).copied(),
-                progress,
-            })
-        })
-        .collect())
+        .filter_map(|progress| Some(row(entries.get(&progress.entry)?, progress)))
+        .collect();
+    score_rows(snapshot, &params, &mut rows)?;
+    Ok(rows)
 }
 
 #[derive(Debug, Clone)]

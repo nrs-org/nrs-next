@@ -108,7 +108,7 @@ export function listLiveMarkup(live) {
 export async function renderLists() {
   S.currentEntryData = null;
   document.title = "Lists — NRS";
-  const lead = `<h1>lists</h1><p class="muted">Send progress and 1–10 scores (nrs-impl's base-anime scale) to MyAnimeList and AniList. NRS wins: status, counts, dates and scores there are overwritten; nothing is deleted.</p>`;
+  const lead = `<h1>lists</h1><p class="muted">Sync overwrites status, counts, dates and scores on MyAnimeList and AniList. It never deletes entries. Anime ratings use a standard 240-minute runtime for consumption. Your actual watch time and raw NRS scores stay unchanged.</p>`;
   app.innerHTML = `${lead}<p class="loading">Loading…</p>`;
   const version = S.routeVersion;
   // AniList's implicit grant lands here with the token in the fragment.

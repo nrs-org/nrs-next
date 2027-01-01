@@ -229,6 +229,12 @@ pub fn pads(source: SourceId, days: f32, blend: &[(AnchorId, f32)]) -> Vec<Atom>
 /// total consumed time (`animeConsumed` computed this as
 /// `episode_duration * episodes` before calling `consumed`).
 pub fn consumed(source: SourceId, boredom: f32, duration_minutes: f32) -> Vec<Atom> {
+    flat_atom(source, anchors::boredom(), consumed_magnitude(boredom, duration_minutes))
+}
+
+/// Consumption before contributor shares, also used to change the duration
+/// of a stored impact for list exports.
+pub fn consumed_magnitude(boredom: f32, duration_minutes: f32) -> f32 {
     let (base_score, base_duration_minutes) = if duration_minutes < 10.0 {
         (0.1, 5.0)
     } else if duration_minutes < 120.0 {
@@ -237,8 +243,7 @@ pub fn consumed(source: SourceId, boredom: f32, duration_minutes: f32) -> Vec<At
         (1.0, 20.0 * 12.0) // averageAnimeEpisodeDuration(20min) * 12
     };
     let ratio = duration_minutes / base_duration_minutes;
-    let score = boredom * base_score * ratio.powf(0.05); // Boredom.factorWeight
-    flat_atom(source, anchors::boredom(), score)
+    boredom * base_score * ratio.powf(0.05) // Boredom.factorWeight
 }
 
 pub fn anime_consumed(

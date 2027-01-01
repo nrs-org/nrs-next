@@ -1,7 +1,8 @@
 <?xml-model href="https://raw.githubusercontent.com/btmxh/nrsml/master/xml/schema.xsd"?>
 <!-- The base anime of nrs-impl's DAH_anime_normalize (nrs-lib-ts
      exts/DAH_anime_normalize_bulk.json, after nrs-impl-kt): A-MAL-i
-     scores i on MAL's scale. -->
+     rounds to i on MAL's scale. For anime, A-MAL-10 marks the
+     9.5 threshold for a masterpiece. -->
 <document>
     <entry id="A-MAL-1" title="MAL-1 base anime (Appalling)">
         <animeConsumedProgress boredom="0.2" episodes="12" episodeDuration="PT20M" />
