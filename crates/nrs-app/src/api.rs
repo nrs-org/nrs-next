@@ -2,6 +2,7 @@
 
 mod adopt;
 mod anime_songs;
+mod credit_suggestions;
 mod derivations;
 mod media;
 mod names;
@@ -13,6 +14,10 @@ pub(crate) use adopt::{
 };
 pub(crate) use anime_songs::{
     anime_song_add, anime_song_dismiss, anime_song_restore, anime_songs, AnimeSongCache,
+};
+pub(crate) use credit_suggestions::{
+    credit_suggestion_add, credit_suggestion_dismiss, credit_suggestion_restore,
+    credit_suggestion_undo, credit_suggestions,
 };
 pub(crate) use derivations::{derivation_get, derivation_save};
 pub(crate) use media::{entry_media, music_grades, visual_grades};

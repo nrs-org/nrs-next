@@ -1,5 +1,6 @@
 // @ts-check
 import { bindAllAnimeSongs } from "./anime-songs.js";
+import { bindAllCreditSuggestions } from "./credit-suggestions.js";
 import { app, S } from "./state.js";
 import { anchors } from "./consts.js";
 import { escapeHtml, getJson, pathForEntry, renderError, sendJson, showToast } from "./util.js";
@@ -100,8 +101,9 @@ export async function renderReview() {
   app.innerHTML = `<h1>review</h1><p class="muted">Entries with something left to confirm.</p><p class="loading">Loading review queue…</p>`;
   try {
     const data = await getJson("/api/v1/review");
-    app.innerHTML = `<h1>review</h1><p class="muted">Entries with something left to confirm.</p>${data.entries.length ? `<div class="review-list">${data.entries.map((entry) => `<a href="${pathForEntry(entry.id)}" data-link>${escapeHtml(entry.title)}</a>`).join("")}</div>` : `<p class="empty">Nothing left to review.</p>`}<section class="page-section"><h2>Song links</h2><p class="muted section-copy">Openings, endings and insert songs whose anime is here too. Nothing is linked until you add it.</p><div class="anime-songs-slot"></div></section>`;
+    app.innerHTML = `<h1>review</h1><p class="muted">Entries with something left to confirm.</p>${data.entries.length ? `<div class="review-list">${data.entries.map((entry) => `<a href="${pathForEntry(entry.id)}" data-link>${escapeHtml(entry.title)}</a>`).join("")}</div>` : `<p class="empty">Nothing left to review.</p>`}<section class="page-section"><h2>Song links</h2><p class="muted section-copy">Openings, endings and insert songs whose anime is here too. Nothing is linked until you add it.</p><div class="anime-songs-slot"></div></section><section class="page-section"><h2>Credits</h2><p class="muted section-copy">Who musiclib says composed, wrote, arranged or sang songs here. Nothing is written until you add it.</p><div class="credit-suggestions-slot"></div></section>`;
     bindAllAnimeSongs();
+    bindAllCreditSuggestions();
   } catch (error) {
     renderError(error);
   }

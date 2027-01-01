@@ -16,6 +16,7 @@ use nrs_entry_store::{Direction, Directions, EntryStore as _, HttpEntryStore};
 use serde::{Deserialize, Serialize};
 
 use super::adopt::StoreName;
+use super::credit_suggestions::MusicCredit;
 use super::{api_error, kind_hints, store_error, ApiError, ApiResult, EntrySummary};
 use crate::{build_relation, dah_params_json, AppState, TrackedStore};
 
@@ -71,9 +72,14 @@ impl Ids {
 
 /// What musiclib says about the song an NRS entry is bound to.
 #[derive(Debug, Clone, Default)]
-struct Song {
-    store_id: String,
+pub(super) struct Song {
+    pub(super) store_id: String,
     uses: Vec<Use>,
+    pub(super) kind: String,
+    pub(super) credits: Vec<MusicCredit>,
+    /// The URLs and ids musiclib knows it by.
+    pub(super) urls: Vec<String>,
+    pub(super) tracks: usize,
 }
 
 /// What musiclib links a song to: the releases listing it and the songs it
@@ -90,6 +96,9 @@ type Cached<T> = Mutex<HashMap<String, (Instant, T)>>;
 #[derive(Default)]
 pub(crate) struct AnimeSongCache {
     songs: Cached<Song>,
+    /// Held while asking for songs, so that two lists wanting the same ones
+    /// ask once.
+    fetching: Mutex<()>,
     links: Cached<Links>,
 }
 
@@ -146,15 +155,43 @@ fn cached<T: Clone + Send>(
     (found, failed)
 }
 
+impl AnimeSongCache {
+    /// What musiclib says about each of `urls`, and how many could not be
+    /// asked.
+    pub(super) fn songs(
+        &self,
+        urls: &BTreeSet<String>,
+        client: &HttpEntryStore,
+    ) -> (HashMap<String, Song>, usize) {
+        let _one_at_a_time = self
+            .fetching
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        cached(&self.songs, urls, |url| fetch_song(client, url))
+    }
+}
+
 fn fetch_song(client: &HttpEntryStore, url: &str) -> nrs_entry_store::Result<Song> {
     let Some(found) = client.lookup(url)? else {
         return Ok(Song::default());
     };
     let mut meta = client.resolve(&found.store_id)?;
     let uses = serde_json::from_value(meta.extra["anime"].take()).unwrap_or_default();
+    let credits = serde_json::from_value(meta.extra["credits"].take()).unwrap_or_default();
+    let urls = meta.extra["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|source| source["identifier"].as_str().map(str::to_string))
+        .collect();
+    let tracks = meta.extra["tracklist"].as_array().map_or(0, Vec::len);
     Ok(Song {
         store_id: found.store_id,
         uses,
+        kind: meta.kind,
+        credits,
+        urls,
+        tracks,
     })
 }
 
@@ -357,9 +394,9 @@ pub(crate) struct AnimeSongSuggestion {
 }
 
 #[derive(Serialize, Clone)]
-struct EntryRef {
-    id: String,
-    title: String,
+pub(super) struct EntryRef {
+    pub(super) id: String,
+    pub(super) title: String,
 }
 
 #[derive(Serialize)]
@@ -399,8 +436,7 @@ fn suggest(
     if anime.is_empty() || song_urls.is_empty() {
         return (Vec::new(), 0);
     }
-    let song = |url: &str| fetch_song(music_store, url);
-    let (mut songs, mut failed) = cached(&cache.songs, &song_urls, song);
+    let (mut songs, mut failed) = cache.songs(&song_urls, music_store);
     if songs.values().all(|song| song.uses.is_empty()) {
         return (Vec::new(), failed);
     }
@@ -433,7 +469,7 @@ fn suggest(
         .filter_map(|id| library.music.get(id))
         .cloned()
         .collect();
-    let (linked_songs, linked_failed) = cached(&cache.songs, &linked_urls, song);
+    let (linked_songs, linked_failed) = cache.songs(&linked_urls, music_store);
     failed += linked_failed;
     songs.extend(linked_songs);
     let store_ids: BTreeSet<String> = candidates

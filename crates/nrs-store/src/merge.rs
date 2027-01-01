@@ -401,6 +401,12 @@ impl Store {
                 params![f, i],
             )?;
         }
+        for column in ["song", "artist"] {
+            tx.execute(
+                &format!("UPDATE OR IGNORE dismissed_credit SET {column} = ?2 WHERE {column} = ?1"),
+                params![f, i],
+            )?;
+        }
         tx.execute(
             "UPDATE progress SET entry = ?2 WHERE entry = ?1",
             params![f, i],

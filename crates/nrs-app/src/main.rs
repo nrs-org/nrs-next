@@ -55,7 +55,7 @@ struct AppState {
     kind_hints: Mutex<Option<(u64, Arc<KindHints>)>>,
     /// `EntryIndex` as of a store generation (see `api::entry_index`).
     entry_index: Mutex<Option<(u64, Arc<api::EntryIndex>)>>,
-    /// Recent store answers for the anime song suggestions.
+    /// Recent store answers for the anime song and credit suggestions.
     anime_songs: api::AnimeSongCache,
 }
 
@@ -226,6 +226,15 @@ async fn main() {
             "/anime-songs/dismissed",
             post(api::anime_song_dismiss).delete(api::anime_song_restore),
         )
+        .route(
+            "/credit-suggestions",
+            get(api::credit_suggestions).post(api::credit_suggestion_add),
+        )
+        .route(
+            "/credit-suggestions/dismissed",
+            post(api::credit_suggestion_dismiss).delete(api::credit_suggestion_restore),
+        )
+        .route("/credit-suggestions/undo", post(api::credit_suggestion_undo))
         .route("/entries", get(api::entries_index))
         .route("/entries/ingest", post(api::entry_ingest))
         .route("/entries/adopt", post(api::entry_adopt))

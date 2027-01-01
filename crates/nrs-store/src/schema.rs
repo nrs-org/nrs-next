@@ -356,10 +356,21 @@ CREATE TABLE IF NOT EXISTS dismissed_suggestion (
 );
 "#;
 
+const SCHEMA_V19: &str = r#"
+-- Suggested credit roles the user turned down (see `dismissal.rs`). One
+-- row per role, so a role not seen before is still offered.
+CREATE TABLE IF NOT EXISTS dismissed_credit (
+    song   TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+    artist TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+    role   TEXT NOT NULL,
+    PRIMARY KEY (song, artist, role)
+);
+"#;
+
 const MIGRATIONS: &[&str] = &[
     SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6, SCHEMA_V7, SCHEMA_V8,
     SCHEMA_V9, SCHEMA_V10, SCHEMA_V11, SCHEMA_V12, SCHEMA_V12_BACKFILL, SCHEMA_V14, SCHEMA_V15,
-    SCHEMA_V16, SCHEMA_V17, SCHEMA_V18,
+    SCHEMA_V16, SCHEMA_V17, SCHEMA_V18, SCHEMA_V19,
 ];
 
 pub(crate) fn migrate(conn: &Connection) -> Result<()> {

@@ -315,6 +315,27 @@ fn expand_to_atomic(term: &RoleTerm) -> Vec<(AtomicRole, f32)> {
     }
 }
 
+/// How much of each atomic role a stored credit's expression takes:
+/// composites count towards everything they include, and `total` towards
+/// all the music and image roles.
+pub fn atomic_shares(roles: &str) -> Result<BTreeMap<AtomicRole, f32>, String> {
+    use AtomicRole::*;
+    let mut out = BTreeMap::new();
+    for term in parse_credit_roles(roles)? {
+        let atomics = match term.role {
+            RoleType::Atomic(Total) => composing_atomic_roles(CompositeRole::MusicTotal)
+                .iter()
+                .map(|&a| (a, term.multiplier))
+                .collect(),
+            _ => expand_to_atomic(&term),
+        };
+        for (atomic, share) in atomics {
+            *out.entry(atomic).or_insert(0.0) += share;
+        }
+    }
+    Ok(out)
+}
+
 /// Whether `AtomicRole::ImageFeat` appears anywhere in `terms` -
 /// contributes to `defaultMusicVars`'s `feat` default alongside the
 /// entry title containing `"feat."`/`"ft."`.

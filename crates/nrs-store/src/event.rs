@@ -25,6 +25,7 @@ pub enum EventKind {
     WaiverRemove,
     SuggestionDismiss,
     SuggestionRestore,
+    SuggestionAccept,
 }
 
 impl EventKind {
@@ -52,6 +53,7 @@ impl EventKind {
             EventKind::WaiverRemove => "waiver.remove",
             EventKind::SuggestionDismiss => "suggestion.dismiss",
             EventKind::SuggestionRestore => "suggestion.restore",
+            EventKind::SuggestionAccept => "suggestion.accept",
         }
     }
 }
