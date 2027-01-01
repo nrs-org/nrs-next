@@ -333,6 +333,88 @@ async fn voices_behind_a_billed_name_are_not_added() {
     assert!(f.open().await.is_empty());
 }
 
+/// Credits `artist` with `roles` on `count` other songs.
+fn elsewhere(f: &Fixture, artist: &str, roles: &str, count: usize) {
+    for i in 0..count {
+        let url = format!("https://youtu.be/{artist}{i}");
+        let mut store = f.store();
+        let song = store.add_entry("url", &url, Some("Other")).unwrap().0;
+        let fields = HashMap::from([
+            ("from_entry".to_string(), f.artists[artist].clone()),
+            ("to_entry".to_string(), song),
+            ("roles".to_string(), roles.to_string()),
+        ]);
+        write_credit(&mut store, None, &fields).unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_billed_singer_is_taken_to_sing() {
+    let lines = || {
+        vec![
+            line("a", json!([]), Some("main")),
+            line("b", json!([]), Some("main")),
+        ]
+    };
+    let f = fixture(&["a", "b"], lines()).await;
+    elsewhere(&f, "a", "vocal+image", 2);
+    assert!(f.open().await.is_empty());
+    // Two songs say too little, three do; a producer takes no share.
+    let f = fixture(&["a", "b"], lines()).await;
+    elsewhere(&f, "a", "vocal+image", 3);
+    elsewhere(&f, "b", "inst+image", 3);
+    assert_eq!(f.open().await, [new("a", "vocal+image/2")]);
+    // Someone unknown does.
+    let f = fixture(&["a", "b"], lines()).await;
+    elsewhere(&f, "a", "vocal+image", 3);
+    assert_eq!(f.open().await, [new("a", "vocal/2+image/2")]);
+    // One song without vocals, and it isn't what they always do.
+    elsewhere(&f, "b", "lyrics", 1);
+    let id = f.artists["a"].clone();
+    let mut store = f.store();
+    let song = store
+        .add_entry("url", "https://youtu.be/x", Some("X"))
+        .unwrap()
+        .0;
+    let fields = HashMap::from([
+        ("from_entry".to_string(), id),
+        ("to_entry".to_string(), song),
+        ("roles".to_string(), "lyrics".to_string()),
+    ]);
+    write_credit(&mut store, None, &fields).unwrap();
+    drop(store);
+    assert!(f.open().await.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_billed_singer_gives_way_to_named_ones() {
+    let f = fixture(
+        &["a", "b"],
+        vec![
+            line("a", json!([]), Some("main")),
+            line("b", json!(["vocal"]), None),
+        ],
+    )
+    .await;
+    elsewhere(&f, "a", "vocal+image", 3);
+    assert_eq!(f.open().await, [new("b", "vocal")]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_character_takes_no_share_from_its_voice() {
+    let f = fixture(
+        &["a"],
+        vec![
+            line("band", json!([]), Some("main")),
+            line("character", json!([]), Some("featured")),
+            line("a", json!([]), Some("voice")),
+        ],
+    )
+    .await;
+    elsewhere(&f, "a", "vocal+image_feat", 3);
+    assert_eq!(f.open().await, [new("a", "vocal+image_feat")]);
+}
+
 #[test]
 fn a_character_and_its_voice_are_one_person() {
     assert!(same_voice("ちゅーたん(CV:早見沙織)", "早見沙織"));

@@ -159,6 +159,8 @@ struct Person {
     main: bool,
     /// Behind a "feat.", or the voice of a character.
     featured: bool,
+    /// Billed right before their voice: `character(CV.voice)`.
+    character: bool,
     uploader: bool,
     manual: bool,
     /// Keys of the groups musiclib says the artist is in.
@@ -169,7 +171,7 @@ fn provider(credit: &MusicCredit) -> String {
     let source = credit.source.as_ref().map_or("", |s| s.source.as_str());
     match credit.origin.as_str() {
         "manual" => "your musiclib edit".to_string(),
-        "text" => format!("{source} description"),
+        "text" | "description" => format!("{source} description"),
         _ => source.to_string(),
     }
 }
@@ -194,10 +196,20 @@ fn people(library: &Library, song: &Song) -> BTreeMap<String, Person> {
             .map_or_else(|| format!("musiclib:{id}"), |entry| entry.to_string())
     };
     let mut people: BTreeMap<String, Person> = BTreeMap::new();
+    let mut before: Option<String> = None;
     for credit in &song.credits {
+        let previous = before.take();
         let Some(artist) = &credit.artist else {
             continue;
         };
+        if credit.billing.is_some() {
+            before = Some(key(&artist.store_id));
+        }
+        if credit.billing.as_deref() == Some("voice") {
+            if let Some(character) = previous.and_then(|key| people.get_mut(&key)) {
+                character.character = true;
+            }
+        }
         let person = people.entry(key(&artist.store_id)).or_default();
         person.entry = entries.get(artist.store_id.as_str()).map(|e| e.to_string());
         if person.name.is_empty() {
@@ -245,6 +257,52 @@ fn people(library: &Library, song: &Song) -> BTreeMap<String, Person> {
         }
     }
     people
+}
+
+/// Songs an artist has to be credited on before what they did there says
+/// what they usually do.
+const USUAL_SONGS: usize = 3;
+
+/// Whether NRS credits `artist` as a singer: on how many songs besides
+/// `twins`, and on how many of them with vocals.
+fn sung(library: &Library, artist: &str, twins: &BTreeSet<String>) -> (usize, usize) {
+    let mut songs: BTreeMap<&str, bool> = BTreeMap::new();
+    for credit in library
+        .relations
+        .iter()
+        .filter(|r| r.kind == RelKind::Credit && r.from.0 == artist && !twins.contains(&r.to.0))
+    {
+        if let Some(shares) = shares_of(credit) {
+            *songs.entry(&credit.to.0).or_default() |= shares.contains_key(&AtomicRole::Vocal);
+        }
+    }
+    (songs.len(), songs.values().filter(|sang| **sang).count())
+}
+
+/// Whether `other` shares the vocals of `person`, who is only billed: billed
+/// the same way, just as silently, and not known for something else.
+fn sings_beside(
+    other: &Person,
+    person: &Person,
+    library: &Library,
+    twins: &BTreeSet<String>,
+) -> bool {
+    other.terms.is_empty()
+        && !other.character
+        && other.featured == person.featured
+        && (other.main || other.featured)
+        && other
+            .entry
+            .as_ref()
+            .is_none_or(|artist| !matches!(sung(library, artist, twins), (1.., 0)))
+}
+
+/// Whether the title says nobody sings.
+fn instrumental(title: &str) -> bool {
+    let title = title.to_lowercase();
+    ["instrumental", "off vocal", "karaoke", "カラオケ"]
+        .iter()
+        .any(|word| title.contains(word))
 }
 
 /// The character and voice of a name like `チノ (CV.水瀬いのり)`.
@@ -501,6 +559,23 @@ fn for_song(
                 }
             }
         }
+        // Billed without a word on what they did, by someone who sings on
+        // every other song NRS credits them on.
+        let silent = terms.is_empty() && !(person.writer || person.backing || person.other);
+        let (elsewhere, sang) = if silent
+            && (person.main || person.featured)
+            && !person.character
+            && !credits.iter().any(|c| c.from.0 == *artist)
+            && !instrumental(&library.title(id))
+        {
+            sung(library, artist, &twins)
+        } else {
+            (0, 0)
+        };
+        let usual = elsewhere >= USUAL_SONGS && sang == elsewhere;
+        if usual {
+            terms.insert(Term::Vocal, BTreeSet::from(["usual role".to_string()]));
+        }
         if terms.is_empty() {
             let why = if person.writer {
                 "only writer"
@@ -526,6 +601,16 @@ fn for_song(
                 .cloned(),
         );
         related.insert(artist.clone());
+
+        // The singers are named, and this isn't one of them.
+        if usual
+            && people
+                .iter()
+                .any(|(other, p)| p.terms.contains_key(&Term::Vocal) && !related.contains(other))
+        {
+            *skipped.entry("only billing").or_default() += 1;
+            continue;
+        }
 
         if library.relations.iter().any(|r| {
             r.kind == RelKind::Contains && related.contains(&r.from.0) && twins.contains(&r.to.0)
@@ -647,7 +732,9 @@ fn for_song(
         for term in &missing {
             let sharers = people
                 .iter()
-                .filter(|(_, p)| p.terms.contains_key(term))
+                .filter(|(_, p)| {
+                    p.terms.contains_key(term) || usual && sings_beside(p, person, library, &twins)
+                })
                 .map(|(k, _)| k.clone())
                 .chain(
                     credits
@@ -666,7 +753,9 @@ fn for_song(
                 people
                     .iter()
                     .filter(|(_, p)| {
-                        if featured {
+                        if p.character {
+                            false
+                        } else if featured {
                             p.featured
                         } else {
                             p.main && !p.featured
@@ -686,6 +775,11 @@ fn for_song(
                 let least = if person.remix { 2 } else { 1 };
                 add(name, atomic, divisor(billed(featured)), least);
             }
+        }
+        if usual && missing.contains(&Term::Vocal) {
+            notes.push(format!(
+                "No source says what they did here; they sing on all {elsewhere} other songs you credited them on"
+            ));
         }
         if person.writer {
             notes.push("Also listed as writer (words or music), which is not added".into());
