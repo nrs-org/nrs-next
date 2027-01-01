@@ -20,7 +20,7 @@ use super::{api_error, kind_hints, store_error, ApiError, ApiResult, EntrySummar
 use crate::{build_relation, dah_params_json, AppState, TrackedStore};
 
 /// How long a store's answer about one URL is reused.
-const TTL: Duration = Duration::from_secs(10 * 60);
+const TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const WORKERS: usize = 8;
 
 type ApiErr = (StatusCode, Json<ApiError>);

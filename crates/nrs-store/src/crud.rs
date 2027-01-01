@@ -581,15 +581,15 @@ impl Store {
         Ok(())
     }
 
-    /// Every relation touching `entry` on either side, in insertion
-    /// order -- the entry page's unified impact/relation view needs
-    /// both directions (an entry can be a `Contains` parent or child,
-    /// a `killed_by` source or target, ...).
     /// Every relation, oldest first.
     pub fn relations(&self) -> Result<Vec<EntryRelation>> {
         Self::read_relations(&self.conn, None)
     }
 
+    /// Every relation touching `entry` on either side, in insertion
+    /// order -- the entry page's unified impact/relation view needs
+    /// both directions (an entry can be a `Contains` parent or child,
+    /// a `killed_by` source or target, ...).
     pub fn relations_for_entry(&self, entry: &EntryId) -> Result<Vec<EntryRelation>> {
         Self::read_entry_relations(&self.conn, entry)
     }
